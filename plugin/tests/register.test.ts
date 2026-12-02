@@ -1,6 +1,7 @@
 import type { On } from "claude-code";
 import { describe, expect, mock, test } from "claude-code/testing";
 import type { Engine } from "claude-code/testing";
+import { AFTER_A_BREAK } from "./status-recording";
 
 const NOW = Date.parse("2026-10-03T10:00:00.000Z");
 const SURFACES = ["terminal", "desktop"] as const;
@@ -177,6 +178,13 @@ const band = async (...args: Parameters<typeof mount>) => {
 };
 
 describe("reading", () => {
+  test("cogload's own line after a break draws today's total", async ($, on) => {
+    engine(on, [{ stdout: AFTER_A_BREAK }], [], [], { welcomed: true });
+    await clock.set(Date.parse("2026-10-03T10:40:30.000Z"));
+    await start($);
+    expect(await band($)).toBe("● Calm · 1h20 today");
+  });
+
   for (const surface of SURFACES) {
     test(`draws the full line after session.start (${surface})`, async ($, on) => {
       engine(on, [{ stdout: line() }]);
