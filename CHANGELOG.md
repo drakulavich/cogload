@@ -5,6 +5,20 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-02
+
+### Added
+- Active hours: pick a start and an end in `/config` (both `off` by default).
+  Outside them, the first prompt you type shows one toast saying your day is
+  over, and the band reads `off hours since 18:00`. Prompts still go through.
+  Plugin 0.17.0. (#274, #275)
+- A held prompt can now suggest stepping outside. Plugin 0.17.0. (#284)
+
+### Changed
+- The band shows how long you have worked today, `● Heating · 6h15 today`, in
+  place of the streak. The streak still drives the rests and stays in
+  `/cogload`. Plugin 0.17.0. (#273)
+
 ## [0.20.1] - 2026-11-26
 
 ### Fixed
