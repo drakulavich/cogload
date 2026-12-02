@@ -169,6 +169,48 @@
           }
         }
       }
+    },
+    {
+      "includes": ["tests/**/*.ts", "!tests/plugin/hours.test.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**/src/lib/*/*.ts", "!**/src/lib/*/index.ts"],
+                    "message": "Tests and scripts use a feature through its index.ts like any caller, so moving a file inside a feature never touches them."
+                  },
+                  {
+                    "group": [
+                      "**/src/lib/**",
+                      "!**/src/lib/report/index.ts",
+                      "!**/src/lib/status/index.ts",
+                      "!**/src/lib/card/index.ts",
+                      "!**/src/lib/text/index.ts",
+                      "!**/src/lib/metrics/index.ts",
+                      "!**/src/lib/types.ts"
+                    ],
+                    "message": "A test calls report() or the function a command prints (statusOf, cardData, trendOf, the text renderers), never one below them. Pin an inner function through report() over transcript files (tests/helpers/days.ts)."
+                  },
+                  {
+                    "group": ["**/src/lib/metrics/index.ts"],
+                    "importNamePattern": "trendOf|Trend",
+                    "invertImportNamePattern": true,
+                    "message": "From metrics a test takes only trendOf. Pin the rest through report() over transcript files (tests/helpers/days.ts)."
+                  },
+                  {
+                    "group": ["**/plugin/hooks/**"],
+                    "message": "A plugin test goes through the plugin harness in plugin/tests, not the hook module."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
     }
   ]
 }
