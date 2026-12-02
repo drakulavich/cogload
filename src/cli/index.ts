@@ -4,7 +4,7 @@ import { cpus, homedir } from "node:os";
 import { join } from "node:path";
 import { openCache } from "../lib/transcripts/index.ts";
 import type { Timing } from "../lib/report/index.ts";
-import { HelpRequested, HINT, parseArgs, USAGE, UsageError, VersionRequested } from "./args.ts";
+import { HelpRequested, HINT, nowOf, parseArgs, USAGE, UsageError, VersionRequested } from "./args.ts";
 import { card, status, table, trend } from "./commands.io.ts";
 import { timingLines } from "./timing.ts";
 
@@ -35,7 +35,7 @@ function runEnv() {
 
 async function main(): Promise<number> {
   const argv = process.argv.slice(2);
-  const now = new Date();
+  const now = nowOf(process.env);
   const a = parseArgs(argv, now, process.env, process.stdout.isTTY === true, join(homedir(), ".claude", "projects"));
   const timing = a.verbose ? ({ startMs: performance.now() } as Timing) : undefined;
   const t = performance.now();

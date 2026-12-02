@@ -223,3 +223,12 @@ export function parseArgs(argv: string[], now: Date, env: Record<string, string 
   }
   return a;
 }
+
+const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;
+
+export function nowOf(env: Record<string, string | undefined>): Date {
+  const set = env.COGLOAD_NOW;
+  if (set === undefined) return new Date();
+  if (!ISO_INSTANT.test(set) || Number.isNaN(Date.parse(set))) throw new UsageError("COGLOAD_NOW must be a time like 2026-09-14T13:30:00Z");
+  return new Date(set);
+}
