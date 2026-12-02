@@ -34,3 +34,7 @@ confuses you, add one line under Surprises. The design is in
 - Every `claude --plugin-dir` run shares one plugin store (`<name>@inline`),
   so a scenario inherits the last run's rest and `phrase`. Start each with
   `CLAUDE_CODE_PLUGIN_CACHE_DIR=$(mktemp -d)`.
+- `plugin/.claude-plugin/types` is refreshed only by an interactive
+  `claude --plugin-dir plugin`, not by `-p` or the installed plugin. Its first
+  line names the version; stale types fail `bun run typecheck` on props the
+  tests use (2.1.299 lacked `isCollapsed`).
