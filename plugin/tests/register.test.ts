@@ -1866,3 +1866,137 @@ describe("active sessions", () => {
     expect(await band($)).toContain("4 sessions");
   });
 });
+
+describe("active hours", () => {
+  const HOURS = { options: { activeFrom: "09:00", activeUntil: "18:00" } } as const;
+  const ENDED = (end: string) => `Active hours ended at ${end}. Time to stop for today. Change them in /config.`;
+  const offToasts = (toasts: string[]) => toasts.filter((text) => text.startsWith("Active hours"));
+  // The next local h:m at or after the clock.
+  const local = (h: number, m = 0) => {
+    const d = new Date(clock.now());
+    d.setHours(h, m, 0, 0);
+    return d.getTime() < clock.now() ? d.getTime() + DAY_MS : d.getTime();
+  };
+  const quiet = (): Partial<Answer> => ({ stdout: line({ asOf: iso(clock.now()), streakMin: 0, restAt: null, activeMin: 0 }) });
+  const setup = async ($: Engine, on: On, h: number, m = 0, store: Record<string, unknown> = {}) => {
+    const toasts: string[] = [];
+    store.welcomed = true;
+    engine(on, [quiet], [], toasts, store);
+    await clock.set(local(h, m));
+    await start($);
+    return { toasts, store };
+  };
+
+  test("off by default: no toast and no band part at 20:00", async ($, on) => {
+    const { toasts } = await setup($, on, 20);
+    expect(await typed($, "plan")).toEqual({ text: "plan" });
+    await clock.advance(0);
+    expect(offToasts(toasts)).toEqual([]);
+    expect(await band($)).toBe("● Heating");
+  });
+
+  test("set to 09:00-18:00, a prompt at 20:00 goes and raises the toast", HOURS, async ($, on) => {
+    const { toasts } = await setup($, on, 20);
+    expect(await typed($, "plan")).toEqual({ text: "plan" });
+    await clock.advance(0);
+    expect(offToasts(toasts)).toEqual([ENDED("18:00")]);
+  });
+
+  test("12:00 is active; 18:00 warns once, and 18:10 and 07:00 next morning do not", HOURS, async ($, on) => {
+    const { toasts, store } = await setup($, on, 12);
+    await typed($, "plan");
+    await clock.advance(0);
+    expect(offToasts(toasts)).toEqual([]);
+    expect(await band($)).toBe("● Heating");
+    await clock.set(local(18));
+    expect(await typed($, "plan")).toEqual({ text: "plan" });
+    await clock.advance(0);
+    expect(offToasts(toasts)).toEqual([ENDED("18:00")]);
+    expect(store.offWarnedAt).toBe(clock.now());
+    expect(await band($)).toBe("● Heating · off hours since 18:00");
+    await clock.set(local(18, 10));
+    await typed($, "plan");
+    await clock.set(local(7));
+    await typed($, "plan");
+    await clock.advance(0);
+    expect(offToasts(toasts)).toEqual([ENDED("18:00")]);
+  });
+
+  test("a toast yesterday does not cover today's off hours", HOURS, async ($, on) => {
+    const { toasts, store } = await setup($, on, 17, 59);
+    store.offWarnedAt = local(18, 5) - DAY_MS;
+    await clock.set(local(18));
+    await typed($, "plan");
+    await clock.advance(0);
+    expect(offToasts(toasts)).toEqual([ENDED("18:00")]);
+  });
+
+  test("another session's toast in this off period covers this one", HOURS, async ($, on) => {
+    const { toasts, store } = await setup($, on, 18, 10);
+    store.offWarnedAt = clock.now() - 5 * 60_000;
+    await typed($, "plan");
+    await clock.advance(0);
+    expect(offToasts(toasts)).toEqual([]);
+  });
+
+  test("22:00-06:00 crosses midnight", { options: { activeFrom: "22:00", activeUntil: "06:00" } }, async ($, on) => {
+    const { toasts } = await setup($, on, 23);
+    await typed($, "plan");
+    await clock.set(local(5, 59));
+    await typed($, "plan");
+    await clock.advance(0);
+    expect(offToasts(toasts)).toEqual([]);
+    expect(await band($)).toBe("● Heating");
+    await clock.set(local(6));
+    await typed($, "plan");
+    await clock.advance(0);
+    expect(offToasts(toasts)).toEqual([ENDED("06:00")]);
+    expect(await band($)).toBe("● Heating · off hours since 06:00");
+    await clock.set(local(21, 59));
+    await typed($, "plan");
+    await clock.advance(0);
+    expect(offToasts(toasts)).toEqual([ENDED("06:00")]);
+  });
+
+  test("a phone prompt and /cogload raise nothing; the next typed prompt does", HOURS, async ($, on) => {
+    const { toasts } = await setup($, on, 20);
+    todayRuns = [{ stdout: "{}" }];
+    await typed($, "plan", "bridge");
+    await cogload($).catch(() => "");
+    await clock.advance(0);
+    expect(offToasts(toasts)).toEqual([]);
+    await typed($, "plan");
+    await clock.advance(0);
+    expect(offToasts(toasts)).toEqual([ENDED("18:00")]);
+  });
+
+  for (const [end, shows] of [
+    ["20:30", true],
+    ["19:00", false],
+  ] as const) {
+    test(
+      `after a toast at 20:00, hours ending at ${end} ${shows ? "warn" : "do not warn"} again at 20:40`,
+      { options: { activeFrom: "09:00", activeUntil: end } },
+      async ($, on) => {
+        const { toasts, store } = await setup($, on, 20, 40);
+        store.offWarnedAt = clock.now() - 40 * 60_000;
+        await typed($, "plan");
+        await clock.advance(0);
+        expect(offToasts(toasts)).toEqual(shows ? [ENDED(end)] : []);
+      },
+    );
+  }
+
+  for (const [hours, expected] of [
+    [{ activeFrom: "18:00", activeUntil: "18:00" }, []],
+    [{ activeFrom: "18:00", activeUntil: "19:00" }, ["19:00"]],
+  ] as const) {
+    test(`at 20:00 with ${hours.activeFrom}-${hours.activeUntil}`, { options: hours }, async ($, on) => {
+      const { toasts } = await setup($, on, 20);
+      await typed($, "plan");
+      await clock.advance(0);
+      expect(offToasts(toasts)).toEqual(expected.map(ENDED));
+      expect(await band($)).toBe(expected.length === 0 ? "● Heating" : `● Heating · off hours since ${expected[0]}`);
+    });
+  }
+});
