@@ -8,6 +8,8 @@
 
 <p align="center"><b>How hard was today?</b> cogload reads the transcripts Claude Code already writes on your machine and scores every hour 0–100 from parallel sessions, prompt pace, agent supervision, model output, streak length and late-night work. Nothing leaves the machine, no message text is kept.</p>
 
+In the Syntax [Vibe Health Check](https://ai-health.syntax.fm) survey of developers who use AI heavily (3,593 answers, July 31 to August 28, 2026), 52% keep prompting past the point they meant to stop often or daily, and 71% feel pressure to produce more often or daily. Sleep changed for 63% of those who find it hard to stop, against 23% of those who rarely overrun. The answers are self-reported; cogload counts the streaks and late hours from your own transcripts.
+
 ## See your last two weeks
 
 One command draws your last 14 days from the transcripts already on your disk, with nothing installed but [Bun](https://bun.sh) 1.4.2 or newer:
