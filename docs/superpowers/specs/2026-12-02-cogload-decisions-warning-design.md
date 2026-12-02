@@ -15,54 +15,74 @@ hours.
 
 After this change:
 
-1. `cogload status` prints `decisions`: the decisions of the current clock
-   hour's bucket, the same number `/cogload` and the report show for it.
-2. A reading with `decisions` of 10 or more, in a session whose composer prompt
-   passed within the last three minutes (the `pending` mark of the sessions
-   warning), and an armed latch shows one toast there:
+1. `cogload status` prints `decisions`: the decisions of the day's `live`
+   bucket, the sixty minutes ending at `asOf`. `index` and `level` already
+   come from that bucket (`statusOf`), and `/cogload` prints the same count in
+   its supervision phrase. The report's hour row counts the clock hour, so just
+   after the hour turns it shows less.
+2. A reading with `decisions` of 12 or more, in a session whose composer
+   prompt passed within the last three minutes (the `pending` mark of the
+   sessions warning), and an armed latch shows one toast there:
    `12 decisions this hour. Batch the questions, or let one agent wait.`
 3. The toast claims the new store key `decisionsToastAt` (a number, like
    `overToastAt`) with `ifVersion`; a session whose claim misses shows nothing.
-   The latch is armed when the key is absent or 60 minutes old or more, so at
-   most one toast an hour.
-4. The decisions check reads the `pending` mark and leaves it; the sessions
-   warning keeps clearing it as today.
-5. A reading older than 5 minutes (`STALE_MS`), or from a cogload without the
-   field, warns about nothing. Rests, `skip:`, the band and the week line do
-   not change.
+   The latch is armed when the key is absent or when `now - decisionsToastAt`
+   is 60 minutes or more, so at most one toast an hour.
+4. The decisions check runs before `warnIfOver` at both of its call sites (the
+   end of `take` and `readAfterPrompt`) and reads `pending` without writing
+   it. `warnIfOver` clears `pending` before it toasts, so a check after it
+   would never see a fresh prompt. With 4 sessions and 12 decisions, one
+   prompt shows both toasts, the decisions toast first.
+5. `markPrompt` schedules the read two seconds after a prompt when either
+   latch is armed (`overToastAt` for 5 sessions, or `decisionsToastAt`); today
+   it checks only `overToastAt`.
+6. A reading whose `asOf` is older than 5 minutes (`STALE_MS`) warns about
+   nothing. `decodeStatus` reads `decisions` the way it reads
+   `activeSessions`: absent or not an integer, the field is null and the rest
+   of the line is kept, so a cogload without the field still starts a due rest
+   and still shows the sessions warning, and only the decisions toast stays
+   off. Rests, `skip:`, the band and the week line do not change.
 
 ## The threshold
 
-Measured on one Mac with `scripts/signal-stats.ts` and the report's buckets,
-90 days to 2026-12-02: 733 active hours, decisions per hour p50 0, p75 2,
-p90 5, max 22.
+Measured on one Mac over 90 days to 2026-12-02: 741 active hours, 203
+transcript files, 1246 decision events, parsed with `parseTranscript`. For
+each active clock hour the table counts two things: its own decisions, and
+the highest count of any sixty-minute window ending at a minute inside it,
+which is the number the plugin reads every minute.
 
-| Decisions in the hour | Active hours at or above | Share | Per week (13 weeks) |
+| Decisions | Clock hours at or above | Sixty-minute windows: hours at or above | Per week (13 weeks) |
 |---|---|---|---|
-| 6 | 71 | 9.7% | 5.5 |
-| 8 | 42 | 5.7% | 3.2 |
-| **10** | 23 | 3.1% | 1.8 |
-| 12 | 7 | 1.0% | 0.5 |
+| 6 | 71 | 130 | 10.0 |
+| 8 | 43 | 91 | 7.0 |
+| 10 | 24 | 56 | 4.3 |
+| **12** | 8 | 30 | 2.3 |
+| 14 | 1 | 8 | 0.6 |
 
-10 picks about two hours a week, the top 3%: rare enough to stay a signal.
-The count is per clock hour, so the toast can come only once the hour has run
-that high, and a burst across two hours can stay under it in both; accepted
-for one number the report already has.
+The clock-hour column matches the report's hour buckets. A sliding window
+catches a burst across the turn of the hour, so it crosses each threshold two
+to four times as often. 12 picks about two hours a week, the top 4% of active
+hours: rare enough to stay a signal.
 
 ## Data and cost
 
 One integer field in the status line (about 15 bytes a reading) and one
-number in the shared store. No new transcript read: the bucket is already
-built for `index`. The plugin reads the field from the reading it takes every
-minute.
+number in the shared store. No new transcript read: the `live` bucket is
+already built for `index`. The plugin reads the field from the reading it
+takes every minute.
 
 ## Definition of Done
 
 - `bun src/cli/index.ts status` prints `decisions` as an integer (today it has
-  no such key).
-- `claude plugin test plugin` has tests for: a reading of 10 with a fresh
-  prompt toasts once; 9 does not; a second reading within 60 minutes does not;
-  another session's claim of `decisionsToastAt` first means no toast here; a
-  reading without `decisions` warns about nothing; the sessions warning still
-  fires after a decisions toast.
+  no such key), equal to the `live` bucket's count.
+- `claude plugin test plugin` has tests for:
+  - a reading of 12 with a fresh prompt toasts once, and 11 does not;
+  - a second reading 59 minutes after the toast does not toast, and one
+    exactly 60 minutes after it does;
+  - another session's claim of `decisionsToastAt` first means no toast here;
+  - a reading of 12 whose `asOf` is 6 minutes old does not toast;
+  - a line without `decisions` still starts a due rest and still shows the
+    sessions warning;
+  - a fresh prompt with 4 active sessions, 12 decisions and both latches armed
+    shows both toasts, the decisions toast first.
 - `bun run check` passes.
