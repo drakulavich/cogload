@@ -8,7 +8,7 @@ import { writeTree } from "./transcript.ts";
 type File = { path: string; text: string };
 
 // The days report() returns for these transcripts in a fresh projects tree; it throws unless every file was read.
-export async function reportDays(files: File[], w: { to: string; days: number; now?: Date }): Promise<Day[]> {
+export async function reportDays(files: File[], w: { to: string; days: number; now?: Date; streakFrom?: Date }): Promise<Day[]> {
   const root = await mkdtemp(join(tmpdir(), "cogload-days-"));
   try {
     const mtime = `${w.to}T23:59:00.000Z`;
