@@ -100,7 +100,7 @@ test("a decision weighs three reports in supervision", async () => {
 
 // 13:00, one prompt in session 1, `sessions` sessions in all (the others one reply of no tokens each),
 // `tokens` output tokens and a streak from `streakFrom` (a prompt every ten minutes before 13:00).
-const noonHour = async ({ sessions = 1, tokens = 0, streakFrom = [] as string[] }) => {
+const noonHour = async ({ sessions = 1, tokens = 0, streakFrom = [] as readonly string[] }) => {
   const s = sid(1);
   const lines = [...streakFrom.map((t) => prompt(at(t), s)), prompt(at("13:00"), s)];
   if (tokens > 0) lines.push(assistantText(at("13:00"), s, tokens, nextRequestId()));
