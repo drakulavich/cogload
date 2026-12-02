@@ -5,6 +5,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.21.1] - 2026-12-02
+
+### Fixed
+- Active hours with only a start or only an end picked no longer do nothing
+  in silence: a toast says which one is missing when you pick it and at each
+  session start, and the band reads `active hours need an end` until you pick
+  the other. Plugin 0.17.1. (#288)
+
 ## [0.21.0] - 2026-12-02
 
 ### Added
