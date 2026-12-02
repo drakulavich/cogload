@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { cardData, type CardData, cardHtml, loadAssets } from "../../src/lib/card/index.ts";
+import { cardData, cardHtml, type Character, loadAssets } from "../../src/lib/card/index.ts";
 import { report } from "../../src/lib/report/index.ts";
+import { reportDays } from "../helpers/days.ts";
+import { assistantText, nextRequestId, prompt, teammate, transcript } from "../helpers/transcript.ts";
 
 const projects = join(import.meta.dir, "../fixtures/busy-week/projects");
 const days = await report({ projects, to: "2026-09-20", days: 14 });
@@ -9,6 +11,21 @@ const card = cardData(days, { days: 14 })!;
 const assets = await loadAssets();
 const html = cardHtml(card, assets);
 const count = (s: string, needle: string): number => s.split(needle).length - 1;
+
+const sid = (c: string) => `${c.repeat(8)}-1111-4111-8111-111111111111`;
+const at = (h: number, m: number) => new Date(Date.UTC(2026, 8, 14, h, m)).toISOString();
+const oneDay = async (lines: string[]) => cardData(await reportDays([transcript(lines)], { to: "2026-09-14", days: 1 }), { days: 1 })!;
+const CHARACTERS: Record<Character, string[]> = {
+  conductor: ["a", "b", "c", "d", "e"].map((c, i) => prompt(at(10, i), sid(c))),
+  supervisor: [...Array.from({ length: 45 }, (_, i) => teammate(at(10, i), sid("s"))), assistantText(at(10, 45), sid("s"), 5000, nextRequestId())],
+  marathoner: Array.from({ length: 36 }, (_, i) => prompt(at(10 + Math.floor(i / 12), (i % 12) * 5), sid("m"))),
+  nightOwl: [prompt(at(1, 0), sid("n")), prompt(at(1, 5), sid("n"))],
+};
+const characterPage = async (character: Character): Promise<string> => {
+  const c = await oneDay(CHARACTERS[character]);
+  expect(c.character).toBe(character);
+  return cardHtml(c, assets);
+};
 
 // Regenerate with: bun scripts/card-golden.ts
 const GOLDEN = "1ef85879d67cad5243703baa9fc9a7f1fad9b81ad656ac3f049c7a2fdd642506";
@@ -69,19 +86,18 @@ describe("card page for busy-week", () => {
 });
 
 describe("card page rules", () => {
-  test("a 0% level has no bar segment but keeps its legend entry", () => {
-    const solo: CardData = { ...card, spectrum: { calm: 100, warming: 0, heating: 0, fried: 0 } };
-    const page = cardHtml(solo, assets);
+  test("a 0% level has no bar segment but keeps its legend entry", async () => {
+    const page = cardHtml(await oneDay([prompt(at(10, 0), sid("a"))]), assets);
     expect([...page.matchAll(/style="width:(\d+)%"/g)].map((m) => m[1])).toEqual(["100"]);
     expect(page).toContain("<b>0%</b> fried");
   });
 
-  test("Last 1 day for a one-day window", () => {
-    expect(cardHtml({ ...card, days: 1 }, assets)).toContain(">Last 1 day<");
+  test("Last 1 day for a one-day window", async () => {
+    expect(cardHtml(await oneDay([prompt(at(10, 0), sid("a"))]), assets)).toContain(">Last 1 day<");
   });
 
-  test("each character gets its own accent and sprite rectangle", () => {
-    const pages = (["conductor", "supervisor", "marathoner", "nightOwl"] as const).map((character) => cardHtml({ ...card, character }, assets));
+  test("each character gets its own accent and sprite rectangle", async () => {
+    const pages = await Promise.all((["conductor", "supervisor", "marathoner", "nightOwl"] as const).map(characterPage));
     const positions = pages.map((p) => /background-position:([^;]+);/.exec(p)![1]);
     expect(new Set(positions).size).toBe(4);
     expect(pages[0]).toContain("--accent:#8b5cf6;");
@@ -90,9 +106,9 @@ describe("card page rules", () => {
     expect(pages[3]).toContain("--accent:#60a5fa;");
   });
 
-  test("each character's sprite box is 360px on its long side, centred at (195,300), inside the card", () => {
+  test("each character's sprite box is 360px on its long side, centred at (195,300), inside the card", async () => {
     for (const character of ["conductor", "supervisor", "marathoner", "nightOwl"] as const) {
-      const page = cardHtml({ ...card, character }, assets);
+      const page = await characterPage(character);
       const style = new RegExp(`<div class="char ${character}" style="([^"]+)">`).exec(page)![1]!;
       const px = (name: string): number => Number(new RegExp(`${name}:(-?\\d+\\.\\d)px`).exec(style)![1]);
       const width = px("width");
