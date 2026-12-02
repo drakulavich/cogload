@@ -61,13 +61,26 @@ const W = { to: "2026-09-14", days: 1 };
 // 23:00 with a 40-minute streak (a prompt every ten minutes since 22:20) and the late part: 10 + 10 points
 // before the hour's own prompts. `others` sessions each add one reply of no tokens, so they count as
 // sessions without prompts or switches of their own.
-const lateHour = async ({ prompts, others = 0, interrupts = 0, reports = 0 }: { prompts: number; others?: number; interrupts?: number; reports?: number }) => {
+const lateHour = async ({
+  prompts,
+  others = 0,
+  interrupts = 0,
+  reports = 0,
+  tokens = 0,
+}: {
+  prompts: number;
+  others?: number;
+  interrupts?: number;
+  reports?: number;
+  tokens?: number;
+}) => {
   const s = sid(1);
   const lines = [
     ...["22:20", "22:30", "22:40", "22:50"].map((t) => prompt(at(t), s)),
     ...times(prompts, () => prompt(at("23:00"), s)),
     ...times(interrupts, () => interrupt(at("23:00"), s)),
     ...times(reports, () => teammate(at("23:00"), s)),
+    ...(tokens > 0 ? [assistantText(at("23:00"), s, tokens, nextRequestId())] : []),
   ];
   const rest = Array.from({ length: others }, (_, i) => transcript([assistantText(at("23:00"), sid(i + 2), 0, nextRequestId())], `p/${i + 2}.jsonl`));
   return (await reportDays([transcript(lines, "p/1.jsonl"), ...rest], W))[0]!.buckets[23]!.score!;
@@ -84,6 +97,8 @@ describe("the level bands, at their edges", () => {
     // 60 + 30*(3*12/45) = 84, and one report more makes 84.67
     [{ prompts: 20, others: 4, interrupts: 12 }, 84, "Heating"],
     [{ prompts: 20, others: 4, interrupts: 12, reports: 1 }, 85, "Fried"],
+    // every part at its weight: 25 + 15 + 30 + 10 + 10 + 10
+    [{ prompts: 20, others: 4, interrupts: 15, tokens: 80_000 }, 100, "Fried"],
   ] as const)("%o scores %i, %s", async (hour, index, level) => {
     const s = await lateHour(hour);
     expect([s.index, s.level]).toEqual([index, level]);
@@ -152,7 +167,7 @@ test("an exact half-point sum rounds up", async () => {
 test("top compares the fractions before they are rounded", async () => {
   // One reply of 4 output tokens and nothing else: reading is 4/80000 of its weight and shows as 0, yet is the top part.
   const score = (await reportDays([transcript([assistantText(at("13:00"), sid(1), 4, nextRequestId())])], W))[0]!.buckets[13]!.score;
-  expect(score).toMatchObject({ index: 0, parts: { reading: 0 }, top: "reading" });
+  expect(score).toMatchObject({ index: 0, level: "Calm", parts: { reading: 0 }, top: "reading" });
 });
 
 test("top is the part closest to its weight, not the one with the most points", async () => {
