@@ -122,6 +122,11 @@ const toast = async ($: EngineInterface, text: string) => {
   else $.clock.after(at - now, () => $.ui.toast(text));
 };
 
+const alert = async ($: EngineInterface, text: string) => {
+  await toast($, text);
+  await $.ui.notify(text).catch(() => {});
+};
+
 const formatMinutes = (min: number): string => (min < 60 ? `${min}m` : `${Math.floor(min / 60)}h${String(min % 60).padStart(2, "0")}`);
 
 const clockTime = (ms: number): string => new Date(ms).toTimeString().slice(0, 5);
@@ -242,7 +247,7 @@ const startRestIfDue = async ($: EngineInterface, s: Status) => {
   const until = now + s.restMin * 60_000;
   await $.store.set("restUntil", until);
   await append($, "rests", newerThan(weekStart(now) - 1), now);
-  await toast($, `Rest until ${clockTime(until)}. Streak ${formatMinutes(s.streakMin)}, ${s.level} ${s.index}. Press Enter now to send when it ends.`);
+  await alert($, `Rest until ${clockTime(until)}. Streak ${formatMinutes(s.streakMin)}, ${s.level} ${s.index}. Press Enter now to send when it ends.`);
 };
 
 const warnIfOffHours = async ($: EngineInterface, hours: Hours) => {
@@ -252,7 +257,7 @@ const warnIfOffHours = async ($: EngineInterface, hours: Hours) => {
   const warnedAt = await $.store.get("offWarnedAt", { isVersioned: true });
   if (typeof warnedAt.value === "number" && warnedAt.value >= since) return;
   if (!(await $.store.set("offWarnedAt", now, { ifVersion: warnedAt.version })).isSet) return;
-  await toast($, OFF_HOURS(hours.end));
+  await alert($, OFF_HOURS(hours.end));
 };
 
 const toastOnce = async ($: EngineInterface, key: string, text: string) => {

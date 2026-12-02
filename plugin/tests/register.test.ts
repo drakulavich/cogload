@@ -63,6 +63,8 @@ let binRuns: Run[] = [];
 let calls: string[][] = [];
 let paths: (string | undefined)[] = [];
 let sent: string[] = [];
+let notes: string[] = [];
+let notifyDeny: string | undefined;
 // What the engine answers the plugin's next own prompt with, in place of entering it.
 let refusals: (string | Error)[] = [];
 // What `$.session.turns()` answers: the user prompts the session has sent.
@@ -89,6 +91,8 @@ const engine = (
   calls = [];
   paths = [];
   sent = [];
+  notes = [];
+  notifyDeny = undefined;
   refusals = [];
   turns = 0;
   rivals = new Map();
@@ -128,6 +132,11 @@ const engine = (
   on("command.register", (_$, e) => {
     commands.push(e.name);
     return { value: { command: e.name } };
+  });
+  on("ui.notify", (_$, e) => {
+    if (notifyDeny !== undefined) return { deny: notifyDeny };
+    notes.push(e.text);
+    return { value: { isSent: true, channel: "iterm2" } };
   });
   on("ui.toast", (_$, e) => {
     toasts.push(e.text);
@@ -485,6 +494,20 @@ describe("rest", () => {
     await start($);
     expect(await typed($, "next")).toEqual(DROP(NOW + REST_MS));
     expect(toasts).toEqual([`Rest until ${hhmm(NOW + REST_MS)}. Streak 41m, Calm 14. Press Enter now to send when it ends.`]);
+  });
+
+  test("a started rest raises one system notification with the toast's text", async ($, on) => {
+    engine(on, [read(CALM_DUE)], [], [], { welcomed: true });
+    await start($);
+    await clock.advance(60_000);
+    expect(notes).toEqual([`Rest until ${hhmm(NOW + REST_MS)}. Streak 41m, Calm 14. Press Enter now to send when it ends.`]);
+  });
+
+  test("a refused notification still leaves the band on the rest's reading", async ($, on) => {
+    engine(on, [read(CALM_DUE)], [], [], { welcomed: true });
+    notifyDeny = "notifications are off";
+    await start($);
+    expect(await band($)).toBe(`● Calm · rest until ${hhmm(NOW + REST_MS)} (10 min) · 5 skips left`);
   });
 
   test("a rest starts when asOf reaches restAt", async ($, on) => {
@@ -2019,6 +2042,15 @@ describe("active hours", () => {
     await clock.advance(0);
     expect(offToasts(toasts)).toEqual([]);
     expect(await band($)).toBe("● Calm · 6h00 today");
+  });
+
+  test("the wrap-up at 20:00 raises one system notification, and 20:10 none", HOURS, async ($, on) => {
+    await setup($, on, 20);
+    await typed($, "plan");
+    await clock.advance(10 * 60_000);
+    await typed($, "plan");
+    await clock.advance(0);
+    expect(notes.filter((text) => text.startsWith("Active hours"))).toEqual([ENDED("18:00")]);
   });
 
   test("set to 09:00-18:00, a prompt at 20:00 goes and raises the toast", HOURS, async ($, on) => {
