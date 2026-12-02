@@ -5,6 +5,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.21.2] - 2026-12-02
+
+### Fixed
+- With active hours that end in the hour a spring-forward night skips, such as
+  02:30, the off period now starts at the jump; the band no longer shows a time
+  later than now. Plugin 0.17.2. (#289, #293)
+
 ## [0.21.1] - 2026-12-02
 
 ### Fixed
