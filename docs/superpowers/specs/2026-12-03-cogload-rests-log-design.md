@@ -21,7 +21,7 @@ After this change:
    `<instant>` is what `Date.prototype.toISOString` prints
    (`2026-09-15T10:00:00.000Z`; the milliseconds may be left out). The line is
    `{"at":"2026-09-15T10:00:00.000Z","event":"start"}`, 50 bytes with its
-   newline: a time and one word, no reason, prompt, session or path.
+   newline (a `lift` line 49): a time and one word, no reason, prompt, session or path.
 2. The plugin runs `rest start` in `startRestIfDue` right after it sets
    `restUntil`, and `rest lift` in the skip branch of `prompt.submit` right
    after it deletes `restUntil`. Both go through the `run()` that runs
@@ -58,10 +58,12 @@ same instant a `start` sorts before a `lift`. Then:
   sessions reading the same due rest can both start it before either sees the
   other's `spent`.
 - A lift marks a rest skipped when it comes less than ten minutes after that
-  rest's latest start. A rest lasts `restMin`, ten minutes (`GAP_MS`), and a
-  skip lifts only a rest still running, so a later lift belongs to a rest the
-  log did not see. That lift is ignored.
-- A rest belongs to the week of its first start's local date. Taken is the
+  rest's latest start; a second lift of the same rest changes nothing. A
+  rest lasts `restMin`, ten minutes (`GAP_MS`), and a skip lifts only a
+  rest still running, so a later lift belongs to a rest the log did not see.
+  That lift is ignored.
+- A rest belongs to the trend's week (its 7-day blocks counted back from
+  `--to`, not Monday weeks) holding its first start's local date. Taken is the
   week's rests minus its skipped ones.
 
 | Lines, in the order written | Rests | Why |
@@ -74,7 +76,7 @@ same instant a `start` sorts before a `lift`. Then:
 ## What the log holds when the code cannot help
 
 - **Two processes append at once.** The file is opened with `O_APPEND` and
-  each line goes out in one `write` of 50 bytes, which macOS and Linux keep
+  each line goes out in one `write` of 50 bytes or fewer, which macOS and Linux keep
   whole on a local disk. Both lines land in some order; the reader's sort
   absorbs it.
 - **A session started before the update runs beside a new one.** The old
@@ -125,25 +127,34 @@ status line.
 - `HOME=$(mktemp -d) bun src/cli/index.ts rest start --at 2026-09-15T10:00:00Z`
   exits 0 and leaves one 50-byte line in the log, mode 0600. Today it exits 2
   with `unknown flag --at`.
-- `tests/cli/rests-cli.test.ts`, through the CLI only, with `HOME` a temporary
-  directory and `--projects` the busy-week fixture. It writes, in this order:
+- `tests/cli/rests-cli.test.ts`, through the CLI only, with `TZ=UTC` (as in
+  `trend-cli.test.ts`; the week of a line is its local date), `HOME` a
+  temporary directory and `--projects` the busy-week fixture. It writes, in this order:
   start 2026-09-06T09:00Z (the earliest line); start 09-07T09:00Z; start
   09-10T11:00Z, lift 09-10T11:06Z; lift 09-15T10:05Z, start 09-15T10:00Z;
   start 09-16T14:00:00Z, start 09-16T14:00:03Z; start 09-17T16:00Z, lift
-  09-17T16:30Z; lift 09-18T08:00Z, start 09-18T08:00Z. Then `trend --days 21 --to 2026-09-20 --json` gives the
-  weeks `null`, `{ taken: 1, skipped: 1 }` and `{ taken: 2, skipped: 2 }`,
+  09-17T16:30Z; lift 09-18T08:00Z, start 09-18T08:00Z. Then
+  `trend --days 21 --to 2026-09-20 --json` gives the weeks `null`, `{ taken: 1, skipped: 1 }` and `{ taken: 2, skipped: 2 }`,
   and the text table prints the three rows above. Writing the earliest line at
   09-07T08:00Z instead makes the second week `null`.
+- The same test, on weeks that are not Monday to Sunday: with the log above,
+  `trend --days 9 --to 2026-09-18 --json` gives the 2-day block 09-10 to 09-11
+  `{ taken: 0, skipped: 1 }` (the 09-10 rest) and the block 09-12 to 09-18
+  `{ taken: 2, skipped: 2 }`. A count by Monday weeks fails here.
+- The same test, a recorded week with no rest: with only the earliest line,
+  start 09-06T09:00Z, the week from Mon 07/09 is `{ taken: 0, skipped: 0 }`,
+  printed `0 0`, not `not recorded`.
 - The same test: `trend` with no log prints the week table without `taken`
   and `skipped`; `rest start` with `--at yesterday`, `--at -x`, no `--at`, and
   `rest stop` exit 2; with `HOME` pointing at a file, `rest start` exits 1
   with `cannot write the rests log`, and stderr names no path.
 - `tests/rests/rests.test.ts`: a lift 9:59 after a start skips it and one at
   10:00 does not; a start 9:59 after another joins its rest and one at 10:00
-  starts a new one; a torn line and an unknown event are skipped.
-- `claude plugin test plugin`: a due rest runs
-  `cogload rest start --at <now>`; a skip with three words runs
-  `cogload rest lift --at <now>`; a skip refused (two words, or no skips left)
+  starts a new one; start 10:00, lift 10:01, lift 10:02 is one skipped rest;
+  a torn line and an unknown event are skipped.
+- `claude plugin test plugin`, its argv compared whole: a due rest runs
+  `["cogload", "rest", "start", "--at", new Date(now).toISOString()]`; a skip
+  with three words runs the same with `lift`; a skip refused (two words, or no skips left)
   runs nothing; a `rest` call that never returns does not hold up the toast or
   the prompt.
 - `bun run check` passes.
