@@ -1,7 +1,7 @@
 {
   "name": "cognitive-load",
   "displayName": "Cognitive Load",
-  "version": "0.16.1",
+  "version": "0.17.0",
   "description": "A fuse for your head: it shows the heat, warns you, then trips before you burn out.",
   "author": {
     "name": "Anton Yakutovich",
