@@ -12,87 +12,60 @@ time you meant to stop to be the answer most tied to worse sleep: 63% of those
 who overrun often or daily report a midpoint-or-greater sleep change, 23% of
 those who rarely do (Spearman ρ 0.41). Among 1–2 agent users the gap holds, 57%
 against 21%. cogload scores late hours after the fact; the plugin knows nothing
-of the owner's own day, so nothing stands between them and one more prompt at
-22:00. The owner asked for a start and an end of active hours, a warning when
-the end comes, and then a hold.
+of the person's day, so nothing stands between them and one more prompt at
+22:00. The owner asked for active hours with a start and an end, 09:00 to 18:00
+unless the person sets their own, a warning when the end comes, and then a hold.
 
 After this change:
 
 1. The plugin declares two `userConfig` fields, `activeFrom` and `activeUntil`,
-   local times as `HH:MM`, both empty by default. They show as rows in
-   `/config`; a change reloads the plugin, so `register(on, options)` gets the
-   new values (types of Claude Code 2.1.334, `Register`).
+   local times as `HH:MM`, with defaults `09:00` and `18:00`. They show as rows
+   in `/config`; a change reloads the plugin, so `register(on, options)` gets
+   the new values (types of Claude Code 2.1.334, `Register`).
 2. For 30 minutes after `activeUntil` (the wrap-up), a typed prompt goes as
    usual, and the first one shows a toast once.
 3. After the wrap-up, and until `activeFrom`, a typed prompt is held: it goes
    back into the box with the way out. A `skip:` line lifts the hold for 60
    minutes and spends one of the week's five skips.
 4. The band says which of the three it is.
-
-With either field empty, the plugin behaves as it does today.
-
-## Times
-
-`activeFrom` and `activeUntil` match `^([01]\d|2[0-3]):[0-5]\d# Spec: active hours, a warning and then a hold outside them
-
-Issue: [#274](https://github.com/drakulavich/cogload/issues/274). Extends
-`2026-10-04-zapara-forced-rest-design.md` (the hold and the skip) and
-`2026-10-07-cognitive-load-skip-and-rest-phrases-design.md` (the skip line).
-
-## Objective
-
-The Syntax "Vibe Health Check" survey (3,593 answers, dataset of 2026-08-28,
-[ai-health.syntax.fm](https://ai-health.syntax.fm)) found prompting past the
-time you meant to stop to be the answer most tied to worse sleep: 63% of those
-who overrun often or daily report a midpoint-or-greater sleep change, 23% of
-those who rarely do (Spearman ρ 0.41). Among 1–2 agent users the gap holds, 57%
-against 21%. cogload scores late hours after the fact; the plugin knows nothing
-of the owner's own day, so nothing stands between them and one more prompt at
-22:00. The owner asked for a start and an end of active hours, a warning when
-the end comes, and then a hold.
-
-After this change:
-
-1. The plugin declares two `userConfig` fields, `activeFrom` and `activeUntil`,
-   local times as `HH:MM`, both empty by default. They show as rows in
-   `/config`; a change reloads the plugin, so `register(on, options)` gets the
-   new values (types of Claude Code 2.1.334, `Register`).
-2. For 30 minutes after `activeUntil` (the wrap-up), a typed prompt goes as
-   usual, and the first one shows a toast once.
-3. After the wrap-up, and until `activeFrom`, a typed prompt is held: it goes
-   back into the box with the way out. A `skip:` line lifts the hold for 60
-   minutes and spends one of the week's five skips.
-4. The band says which of the three it is.
-
-With either field empty, the plugin behaves as it does today.
+5. The first session after the update says once that active hours are on and
+   where to change them.
 
 ## Times
 
-, and `from`
+`activeFrom` and `activeUntil` match `^([01]\d|2[0-3]):[0-5]\d$`, and `from`
 is earlier than `until`. Inside is `from <= t < until`, `t` the local clock
 time of `$.clock.now()`, to the minute.
 
-| Clock, with 09:00–18:30 | State | A typed prompt |
+| Clock, with the defaults 09:00–18:00 | State | A typed prompt |
 |---|---|---|
-| 09:00–18:29 | active | goes |
-| 18:30–18:59 | wrap-up | goes; the first one in this wrap-up raises the toast |
-| 19:00–08:59 | off | held, unless lifted |
+| 09:00–17:59 | active | goes |
+| 18:00–18:29 | wrap-up | goes; the first one in this wrap-up raises the toast |
+| 18:30–08:59 | off | held, unless lifted |
 
-The wrap-up is the 30 minutes after `activeUntil`, cut short by `activeFrom`
-if that comes first. Before `activeFrom` there is no wrap-up: the morning is
-off until the start.
+The wrap-up is the 30 minutes after `activeUntil`, ending early if
+`activeFrom` comes first (an end at 23:50 and a start at 00:10). Before `activeFrom` there is no wrap-up: the
+morning is off until the start.
 
-A value that does not match, `from` not earlier than `until`, or only one field set,
-turns the feature off and shows one toast per load:
-`Active hours need two different HH:MM times, like 09:00 and 18:30.` It does not
-echo the value (CLAUDE.md, Privacy).
+An empty field turns the feature off without a word: that is how a person who
+wants no active hours clears them. A value that does not match, or `from` not
+earlier than `until`, also turns it off, and shows one toast per load:
+`Active hours need two HH:MM times, the start before the end, like 09:00 and 18:00.`
+It does not echo the value (CLAUDE.md, Privacy).
 
 ## What the person sees
+
+Once per install, at the first session start after the update, with the hours
+in force (store key `hoursShown`, as `welcomed` is kept):
+
+```
+Active hours 09:00–18:00: from 18:30 your prompts wait until 09:00. Change or clear them in /config.
+```
 
 Wrap-up toast, once per wrap-up:
 
 ```
-Active hours ended at 18:30. Wrap up: from 19:00 prompts wait until 09:00.
+Active hours ended at 18:00. Wrap up: from 18:30 prompts wait until 09:00.
 ```
 
 A held prompt, which goes back into the box (the same `drop` a rest uses for a
@@ -106,7 +79,7 @@ The band, in place of the `rest at` or `today` part, at every width as a rest
 is shown; a running rest keeps its own part and wins:
 
 ```
-● Heating · wrap up, prompts wait from 19:00
+● Heating · wrap up, prompts wait from 18:30
 ● Heating · off hours until 09:00
 ● Heating · off hours, lifted until 20:15
 ```
@@ -134,16 +107,17 @@ sessions, notifications or scheduled tasks are never held (`HELD` stays
 
 | Where | What | Size |
 |---|---|---|
-| `settings.json`, `pluginConfigs["cognitive-load"].options` | `activeFrom`, `activeUntil` | two strings of 5 characters |
+| `settings.json`, `pluginConfigs["cognitive-load"].options` | `activeFrom`, `activeUntil`, only when the person changes them | two strings of up to 5 characters |
 | plugin store, new key `offLiftedUntil` | when the current lift ends, ms | one number |
 | plugin store, new key `offWarnedAt` | when the wrap-up toast last showed, ms | one number |
+| plugin store, new key `hoursShown` | whether the first-run toast showed | one boolean |
 | plugin store, `overrides` | one more `{ at, reason }` per skip | as today |
 
-Both new keys are numbers and never change type (CLAUDE.md, store keys). A
-session started before the update runs the old code and neither reads nor writes
-them; it also does not hold off-hours prompts, which is the old behaviour. No
-change to `cogload status` or the CLI. No message text is kept beyond what the
-skip already keeps.
+The new keys never change type (CLAUDE.md, store keys). A session started
+before the update runs the old code and neither reads nor writes them; it does
+not hold off-hours prompts, which is the old behaviour. No change to
+`cogload status` or the CLI. No message text is kept beyond what the skip
+already keeps.
 
 ## Not in scope
 
@@ -160,25 +134,29 @@ skip already keeps.
 ## Testing strategy
 
 `claude plugin test plugin`, `plugin/tests/register.test.ts`, with the test
-runner's `userConfig` values and `$.clock`. Each case fails on main:
+runner's `userConfig` values (left out, the manifest's defaults) and `$.clock`.
+Each case fails on main:
 
-1. 09:00–18:30, 12:00: a typed prompt goes, no toast, the band has no
-   off-hours part.
-2. 18:30: the first typed prompt goes and raises the wrap-up toast; a second at
-   18:40 raises none.
-3. 18:45: the band reads `wrap up, prompts wait from 19:00`.
-4. 19:00: a typed prompt is dropped with the held text and `5 skips left`.
+1. No `userConfig` given, 12:00: a typed prompt goes, no wrap-up toast, the
+   band has no off-hours part; at 18:40 the same prompt is held. This pins the
+   defaults.
+2. 18:00: the first typed prompt goes and raises the wrap-up toast; a second at
+   18:10 raises none.
+3. 18:15: the band reads `wrap up, prompts wait from 18:30`.
+4. 18:30: a typed prompt is dropped with the held text and `5 skips left`.
 5. 08:59 next day: held; 09:00: goes.
-6. 18:00–18:20: 18:45 is in the wrap-up, 18:50 is held.
+6. Set to 10:00–17:20: 17:45 is in the wrap-up, 17:50 is held.
 7. 20:00: `skip: finishing the release notes` sends the prompt, adds an
    override, and the band reads `off hours, lifted until 21:00`; 21:00 holds
    again.
 8. A skip with two words is refused with `SHORT`; with five spent, `EMPTY`.
 9. A rest running at 20:00: a skip lifts both, one override recorded.
 10. A `bridge` prompt at 20:00 goes with the off-hours note.
-11. `activeFrom` only, `"9:00"`, and `"22:00"`/`"06:00"`: each prompt goes,
-    one config toast per load, and the toast holds no value.
-12. Both empty: every case above behaves as on main.
+11. `"9:00"`, and `"22:00"`/`"06:00"`: each prompt goes, one config toast per
+    load, and the toast holds no value.
+12. `activeUntil` set to `""`: every prompt goes and no toast shows.
+13. The first session start shows the first-run toast with the hours in force;
+    the next start shows none.
 
 ## Definition of Done
 
@@ -186,17 +164,21 @@ Run on main at `ec76d53`:
 
 | Command | Today | After |
 |---|---|---|
-| `jq -c '.userConfig // {} \| keys' plugin/.claude-plugin/plugin.json` | `[]` | `["activeFrom","activeUntil"]` |
-| `git grep -c -E 'offLiftedUntil\|offWarnedAt' -- plugin/hooks/register.ts` | no match | 2 or more |
+| `jq -c '.userConfig // {} \| map_values(.default)' plugin/.claude-plugin/plugin.json` | `{}` | `{"activeFrom":"09:00","activeUntil":"18:00"}` |
+| `git grep -c -E 'offLiftedUntil\|offWarnedAt\|hoursShown' -- plugin/hooks/register.ts` | no match | 3 or more |
 | `claude plugin validate plugin` | passes | passes |
-| `claude plugin test plugin` | 216 pass, 0 fail | passes, with cases 1 to 12 |
+| `claude plugin test plugin` | 216 pass, 0 fail | passes, with cases 1 to 13 |
 | `bun run check` | fails here only on formatting 8 gitignored `.playwright-mcp` files; CI passes | passes in CI |
 
-- In an interactive `claude --plugin-dir plugin` with active hours set in
-  `/config` to end a minute ago, a typed prompt raises the wrap-up toast, and
-  after setting the end 31 minutes back the next one is held.
+- In an interactive `claude --plugin-dir plugin` with `activeUntil` set in
+  `/config` to a minute ago, a typed prompt raises the wrap-up toast, and after
+  setting it 31 minutes back the next one is held.
+- Clearing `activeUntil` in `/config` reaches `register` as `""` and turns the
+  feature off. If `/config` puts the default back instead, the work stops here
+  and the owner picks another way off.
 - README, `plugin/README.md`, `docs/reference.md` and `PRIVACY.md` describe the
-  two fields, the wrap-up, the hold, the 60-minute lift and the two store keys.
+  defaults, the wrap-up, the hold, the 60-minute lift, how to turn it off, and
+  the three store keys.
 
 ## Open questions
 
