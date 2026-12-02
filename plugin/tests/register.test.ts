@@ -1,50 +1,59 @@
 import type { On } from "claude-code";
 import { describe, expect, mock, test } from "claude-code/testing";
 import type { Engine } from "claude-code/testing";
-import { AFTER_A_BREAK } from "./status-recording";
+import { AFTER_A_BREAK, BUSY_WEEK, TWO_STREAKS } from "./status-recording";
 
-const NOW = Date.parse("2026-10-03T10:00:00.000Z");
 const SURFACES = ["terminal", "desktop"] as const;
 const ENGINE_BAND = "engine band";
 const DAY_MS = 24 * 60 * 60_000;
-const ASOF = Date.parse("2026-10-03T09:59:30.000Z");
 const HOME = "/Users/tester";
 const BIN = `${HOME}/.bun/bin/cogload`;
 
 const iso = (ms: number) => new Date(ms).toISOString();
 
-// `cogload status`: restAt, unless given, is where cogload puts it, the streak's start plus 40 minutes.
-const line = (fields: Record<string, unknown> = {}): string => {
-  const s = {
-    schema: 1,
-    asOf: "2026-10-03T09:59:30.000Z",
-    date: "2026-10-03",
-    hour: 9,
-    index: 68,
-    level: "Heating",
-    peak: 81,
-    activeMin: 375,
-    streakMin: 20,
-    restMin: 10,
-    ...fields,
-  };
-  const restAt = s.streakMin === 0 ? null : iso(Date.parse(s.asOf) + (40 - (s.streakMin as number)) * 60_000);
-  return `${JSON.stringify({ restAt, ...s })}\n`;
+const RECORDED: Record<string, string> = { ...BUSY_WEEK, ...TWO_STREAKS };
+// `cogload status` as cogload printed it at this asOf.
+const recorded = (asOf: string): string => {
+  const line = RECORDED[asOf];
+  if (line === undefined) throw new Error(`no recording at ${asOf}: add the moment to tests/status/recordings.ts`);
+  return line;
+};
+const read = (asOf: string): Partial<Answer> => ({ stdout: recorded(asOf) });
+// A recording with fields cogload never prints this way.
+const edited = (asOf: string, fields: Record<string, unknown>): Partial<Answer> => ({
+  stdout: `${JSON.stringify({ ...JSON.parse(recorded(asOf)), ...fields })}\n`,
+});
+const MOMENTS = Object.keys(RECORDED).sort();
+// From this asOf on, each run answers the last line cogload printed by the clock's time, with these fields changed.
+const live = (from: string, fields: Record<string, unknown> = {}): Live =>
+  Object.assign(() => edited(MOMENTS.findLast((at) => Date.parse(at) <= clock.now() && clock.now() - Date.parse(at) < 60_000) ?? iso(clock.now()), fields), {
+    from,
+  });
+const CALM_20 = "2026-09-14T09:19:30.000Z";
+const CALM_37 = "2026-09-14T09:36:30.000Z";
+const CALM_DUE = "2026-09-14T09:40:30.000Z";
+const CALM_45 = "2026-09-14T09:44:30.000Z";
+const FRIED = "2026-09-14T12:38:30.000Z";
+const AFTER = "2026-09-14T15:25:30.000Z";
+const WARMING_10 = "2026-09-18T15:10:30.000Z";
+const HEATING_20 = "2026-09-18T15:20:30.000Z";
+const HEATING_37 = "2026-09-18T15:37:30.000Z";
+const EMPTY_DAY = "2026-09-16T10:00:30.000Z";
+const FIRST_DUE = "2026-09-21T09:40:30.000Z";
+// The clock starts at the asOf of the first line cogload printed as it is, or at CALM_20 with none.
+let NOW = 0;
+const startOf = (runs: Run[]): number => {
+  for (const run of runs) {
+    if (typeof run === "function" && "from" in run) return Date.parse(run.from);
+    const stdout = typeof run === "object" && "stdout" in run ? run.stdout : undefined;
+    if (stdout !== undefined && (stdout === AFTER_A_BREAK || Object.values(RECORDED).includes(stdout))) return Date.parse(JSON.parse(stdout).asOf);
+  }
+  return Date.parse(CALM_20);
 };
 
-const live =
-  (start: () => number, fields: Record<string, unknown> = {}) =>
-  (): Partial<Answer> => ({
-    stdout: line({
-      asOf: iso(clock.now()),
-      streakMin: Math.floor((clock.now() - start()) / 60_000),
-      restAt: iso(start() + 40 * 60_000),
-      ...fields,
-    }),
-  });
-
 type Answer = { exitCode: number; stdout: string; stderr?: string };
-type Run = Partial<Answer> | "not found" | "timeout" | Promise<Answer> | (() => Partial<Answer>);
+type Live = (() => Partial<Answer>) & { from: string };
+type Run = Partial<Answer> | "not found" | "timeout" | Promise<Answer> | Live | (() => Partial<Answer>);
 
 let clock: ReturnType<typeof mock.clock>;
 let runCount = 0;
@@ -70,6 +79,7 @@ const engine = (
   store: Record<string, unknown> = {},
   env: Record<string, string> = { HOME },
 ) => {
+  NOW = startOf(runs);
   clock = mock.clock(on, { now: NOW });
   mock.env(on, env);
   runCount = 0;
@@ -208,33 +218,35 @@ describe("reading", () => {
 
   for (const surface of SURFACES) {
     test(`draws the full line after session.start (${surface})`, async ($, on) => {
-      engine(on, [{ stdout: line() }]);
+      engine(on, [read(CALM_20)]);
       await start($);
-      expect(await band($, {}, surface)).toBe(`● Heating · ${restAt(20)}`);
+      expect(await band($, {}, surface)).toBe(`● Calm · rest at ${hm(REST_0940)}`);
     });
   }
 
   test("a later turn replaces the reading", async ($, on) => {
-    engine(on, [{ stdout: line() }, { stdout: line({ streakMin: 25 }) }]);
+    engine(on, [read("2026-09-18T15:04:30.000Z"), read("2026-09-18T15:05:30.000Z")]);
     await start($);
+    expect(await band($)).toBe(`● Calm · 4 sessions · rest at ${hm(REST_1541)}`);
+    await clock.advance(30_000);
     await turn($);
-    expect(await band($)).toBe(`● Heating · ${restAt(25)}`);
+    expect(await band($)).toBe(`● Warming · 5 sessions · rest at ${hm(REST_1541)}`);
   });
 
   test("a failed run keeps the last good reading", async ($, on) => {
     const logs: string[] = [];
-    engine(on, [{ stdout: line() }, { exitCode: 1 }], logs);
+    engine(on, [read(CALM_20), { exitCode: 1 }], logs);
     await start($);
     await turn($);
-    expect(await band($)).toBe(`● Heating · ${restAt(20)}`);
+    expect(await band($)).toBe(`● Calm · rest at ${hm(REST_0940)}`);
     expect(logs).toEqual(["exit 1"]);
   });
 
   test("keeps the band beneath on screen under its own line", async ($, on) => {
-    engine(on, [{ stdout: line() }]);
+    engine(on, [read(CALM_20)]);
     await start($);
     const texts = await (await mount($)).findAll({ type: "Text" });
-    expect(texts.map((t) => t.text)).toEqual(["● Heating", ` · ${restAt(20)}`, ENGINE_BAND]);
+    expect(texts.map((t) => t.text)).toEqual(["● Calm", ` · rest at ${hm(REST_0940)}`, ENGINE_BAND]);
   });
 
   test("a failed first run draws no band", async ($, on) => {
@@ -243,22 +255,23 @@ describe("reading", () => {
     expect(await band($)).toBe("");
   });
 
-  for (const [name, stdout] of [
-    ["schema 2", line({ schema: 2 })],
-    ["broken JSON", "{"],
-    ["a level without an index", line({ index: null, level: "Calm" })],
-    ["an index out of range", line({ index: 101 })],
-    ["asOf two minutes ahead", line({ asOf: "2026-10-03T10:02:00.000Z" })],
-    ["asOf without an instant timezone", line({ asOf: "2026-10-03" })],
-    ["two lines", `warning\n${line()}`],
-    ["restAt that is no instant", line({ restAt: "10:40" })],
-    ["restMin 0", line({ restMin: 0 })],
-    ["restMin 61", line({ restMin: 61 })],
-    ["restMin 1.5", line({ restMin: 1.5 })],
+  // The clock stands at CALM_20's asOf, 09:19:30.
+  for (const [name, run] of [
+    ["schema 2", edited(CALM_20, { schema: 2 })],
+    ["broken JSON", { stdout: "{" }],
+    ["a level without an index", edited(CALM_20, { index: null })],
+    ["an index out of range", edited(CALM_20, { index: 101 })],
+    ["asOf two minutes ahead", edited(CALM_20, { asOf: "2026-09-14T09:21:30.000Z" })],
+    ["asOf without an instant timezone", edited(CALM_20, { asOf: "2026-09-14" })],
+    ["two lines", { stdout: `warning\n${recorded(CALM_20)}` }],
+    ["restAt that is no instant", edited(CALM_20, { restAt: "09:40" })],
+    ["restMin 0", edited(CALM_20, { restMin: 0 })],
+    ["restMin 61", edited(CALM_20, { restMin: 61 })],
+    ["restMin 1.5", edited(CALM_20, { restMin: 1.5 })],
   ] as const) {
     test(`rejects ${name}`, async ($, on) => {
       const logs: string[] = [];
-      engine(on, [{ stdout }], logs);
+      engine(on, [run], logs);
       await start($);
       expect(await band($)).toBe("");
       expect(logs).toEqual(["bad line"]);
@@ -266,18 +279,18 @@ describe("reading", () => {
   }
 
   test("accepts asOf less than a minute ahead", async ($, on) => {
-    engine(on, [{ stdout: line({ asOf: "2026-10-03T10:00:30.000Z" }) }]);
+    engine(on, [edited(CALM_20, { asOf: "2026-09-14T09:20:00.000Z" })]);
     await start($);
-    expect(await band($)).toBe(`● Heating · ${restAt(20, ASOF + 60_000)}`);
+    expect(await band($)).toBe(`● Calm · rest at ${hm(REST_0940)}`);
   });
 
   test("a run that cannot start draws no band, and a later good run does", async ($, on) => {
     const logs: string[] = [];
-    engine(on, ["not found", { stdout: line() }], logs);
+    engine(on, ["not found", read(CALM_20)], logs);
     await start($);
     expect(await band($)).toBe("");
     await turn($);
-    expect(await band($)).toBe(`● Heating · ${restAt(20)}`);
+    expect(await band($)).toBe(`● Calm · rest at ${hm(REST_0940)}`);
     expect(logs).toEqual(["not found"]);
   });
 
@@ -286,20 +299,20 @@ describe("reading", () => {
     const first = new Promise<Answer>((resolve) => {
       finishFirst = resolve;
     });
-    engine(on, [{ stdout: line() }, first, { stdout: line({ streakMin: 22 }) }]);
+    engine(on, [read("2026-09-18T15:04:30.000Z"), first, read("2026-09-18T15:05:30.000Z")]);
     await start($);
     await turnOnly($);
     await turn($);
-    finishFirst({ exitCode: 0, stdout: line({ streakMin: 21 }) });
+    finishFirst({ exitCode: 0, stdout: recorded("2026-09-18T15:04:30.000Z") });
     await clock.advance(0);
-    expect(await band($)).toBe(`● Heating · ${restAt(21)}`);
+    expect(await band($)).toBe(`● Calm · 4 sessions · rest at ${hm(REST_1541)}`);
   });
 
   test("a run that never ends does not hold the turn", async ($, on) => {
-    engine(on, [{ stdout: line() }, new Promise<Answer>(() => {})]);
+    engine(on, [read(CALM_20), new Promise<Answer>(() => {})]);
     await start($);
     expect(await turnOnly($)).toEqual({ text: "" });
-    expect(await band($)).toBe(`● Heating · ${restAt(20)}`);
+    expect(await band($)).toBe(`● Calm · rest at ${hm(REST_0940)}`);
   });
 
   test("a run that hits the timeout logs timeout", async ($, on) => {
@@ -323,58 +336,60 @@ describe("reading", () => {
 
 describe("band", () => {
   test("leaves out a zero total", async ($, on) => {
-    engine(on, [{ stdout: line({ streakMin: 0, activeMin: 0 }) }]);
+    engine(on, [edited(AFTER, { activeMin: 0 })]);
+    await clock.set(Date.parse(AFTER));
     await start($);
-    expect(await band($)).toBe("● Heating");
+    expect(await band($)).toBe("● Calm");
   });
 
   test("shows today's total, not the streak, with no streak running", async ($, on) => {
-    engine(on, [{ stdout: line({ streakMin: 0, activeMin: 375 }) }]);
+    engine(on, [read(AFTER)]);
     await start($);
-    expect(await band($)).toBe("● Heating · 6h15 today");
+    expect(await band($)).toBe("● Calm · 6h00 today");
   });
 
-  for (const [activeMin, shown] of [
-    [160, "2h40"],
-    [5, "5m"],
+  for (const [asOf, shown] of [
+    ["2026-09-14T12:02:30.000Z", "3h05"],
+    ["2026-09-14T09:04:30.000Z", "5m"],
   ] as const) {
-    test(`formats ${activeMin} minutes today once the rest is spent`, async ($, on) => {
-      engine(on, [{ stdout: line({ streakMin: 37, activeMin }) }], [], [], { spent: restAtOf(37) });
+    test(`formats ${shown} today once the rest is spent`, async ($, on) => {
+      engine(on, [read(asOf)], [], [], { spent: REST_0940 });
       await start($);
-      expect(await band($)).toBe(`● Heating · ${shown} today`);
+      expect(await band($)).toBe(`● Calm · ${shown} today`);
     });
   }
 
   test("at 120 columns, the level and the rest time", async ($, on) => {
-    engine(on, [{ stdout: line() }]);
+    engine(on, [read(CALM_20)]);
     await start($);
-    expect(await band($, { bodyColumns: 120 })).toBe(`● Heating · ${restAt(20)}`);
+    expect(await band($, { bodyColumns: 120 })).toBe(`● Calm · rest at ${hm(REST_0940)}`);
   });
 
+  // HEATING_20: index and peak 74, 25 minutes today.
   for (const columns of [40, 49, 50, 120]) {
     test(`no index, peak or active at ${columns} columns`, async ($, on) => {
-      engine(on, [{ stdout: line({ index: 77, peak: 81, activeMin: 375 }) }]);
+      engine(on, [read(HEATING_20)]);
       await start($);
       const text = await band($, { bodyColumns: columns });
-      for (const gone of ["77", "peak", "active", "81", "6h15"]) expect(text).not.toContain(gone);
+      for (const gone of ["74", "peak", "active", "25m"]) expect(text).not.toContain(gone);
     });
   }
 
   test("an override this week adds nothing to the band", async ($, on) => {
-    engine(on, [{ stdout: line() }], [], [], { overrides: [{ at: NOW - DAY_MS, reason: "prod is down" }] });
+    engine(on, [read(CALM_20)], [], [], { overrides: [{ at: Date.parse(CALM_20) - 60 * 60_000, reason: "prod is down" }] });
     await start($);
-    expect(await band($, { bodyColumns: 120 })).toBe(`● Heating · ${restAt(20)}`);
+    expect(await band($, { bodyColumns: 120 })).toBe(`● Calm · rest at ${hm(REST_0940)}`);
   });
 
   for (const surface of SURFACES) {
     test(`short form when narrow (${surface})`, async ($, on) => {
-      engine(on, [{ stdout: line() }], [], [], { spent: restAtOf(20) });
+      engine(on, [read(CALM_20)], [], [], { spent: REST_0940 });
       await start($);
-      expect(await band($, { bodyColumns: 40 }, surface)).toBe(`● Heating`);
+      expect(await band($, { bodyColumns: 40 }, surface)).toBe("● Calm");
     });
 
-    test(`no band for a null index (${surface})`, async ($, on) => {
-      engine(on, [{ stdout: line({ index: null, level: null }) }]);
+    test(`no band for a day with no work (${surface})`, async ($, on) => {
+      engine(on, [read(EMPTY_DAY)]);
       await start($);
       expect(await band($, {}, surface)).toBe("");
     });
@@ -386,34 +401,28 @@ describe("band", () => {
   });
 
   test("no band under a survey", async ($, on) => {
-    engine(on, [{ stdout: line() }]);
+    engine(on, [read(CALM_20)]);
     await start($);
     const texts = await (await mount($, { hasSurvey: true })).findAll({ type: "Text" });
     expect(texts.map((t) => t.text)).toEqual([ENGINE_BAND]);
   });
 
   for (const surface of SURFACES) {
-    test(`a band while Calm (${surface})`, async ($, on) => {
-      engine(on, [{ stdout: line({ level: "Calm", index: 20, streakMin: 0 }) }]);
+    test(`a band while Calm with no streak (${surface})`, async ($, on) => {
+      engine(on, [read(AFTER)]);
       await start($);
-      expect(await band($, {}, surface)).toBe("● Calm · 6h15 today");
+      expect(await band($, {}, surface)).toBe("● Calm · 6h00 today");
     });
   }
 
-  test("Calm is success", async ($, on) => {
-    engine(on, [{ stdout: line({ streakMin: 37, level: "Calm", index: 20 }) }]);
-    await start($);
-    const ui = await mount($);
-    expect(await ui.find({ type: "Text", text: "● Calm" })).toMatchObject({ props: { color: "success" } });
-  });
-
-  for (const [level, color] of [
-    ["Warming", "warning"],
-    ["Heating", "#ff8700"],
-    ["Fried", "red"],
+  for (const [level, color, asOf] of [
+    ["Calm", "success", CALM_37],
+    ["Warming", "warning", WARMING_10],
+    ["Heating", "#ff8700", HEATING_20],
+    ["Fried", "red", FRIED],
   ] as const) {
     test(`${level} is ${color}`, async ($, on) => {
-      engine(on, [{ stdout: line({ level, index: 50 }) }]);
+      engine(on, [read(asOf)]);
       await start($);
       const ui = await mount($);
       expect(await ui.find({ type: "Text", text: `● ${level}` })).toMatchObject({ props: { color } });
@@ -421,11 +430,11 @@ describe("band", () => {
   }
 
   test("only the level is coloured; the rest of the line is dim", async ($, on) => {
-    engine(on, [{ stdout: line() }]);
+    engine(on, [read(HEATING_20)]);
     await start($);
     const ui = await mount($);
     expect(await ui.find({ type: "Text", text: "● Heating" })).toMatchObject({ props: { color: "#ff8700" } });
-    const tail = await ui.find({ type: "Text", text: ` · ${restAt(20)}` });
+    const tail = await ui.find({ type: "Text", text: ` · 5 sessions · rest at ${hm(REST_1541)}` });
     expect(tail).toMatchObject({ props: { dimColor: true } });
     expect(tail?.props).not.toHaveProperty("color");
   });
@@ -433,9 +442,9 @@ describe("band", () => {
 
 const REST_MS = 10 * 60_000;
 const hhmm = (ms: number) => new Date(ms).toTimeString().slice(0, 5);
-// The band before a rest: the streak's start plus 40 minutes.
-const restAt = (streakMin: number, asOf = ASOF) => `rest at ${hhmm(asOf + (40 - streakMin) * 60_000)}`;
-const restAtOf = (streakMin: number) => iso(ASOF + (40 - streakMin) * 60_000);
+const hm = (at: string) => hhmm(Date.parse(at));
+const REST_0940 = "2026-09-14T09:40:00.000Z";
+const REST_1541 = "2026-09-18T15:41:00.000Z";
 const PHRASES = [
   "Stand up and stretch.",
   "Water, then a window.",
@@ -471,71 +480,76 @@ const typed = ($: Engine, text: string, kind: "composer" | "bridge" = "composer"
 describe("rest", () => {
   test("a 40-minute streak starts a rest of ten minutes, with one toast", async ($, on) => {
     const toasts: string[] = [];
-    engine(on, [{ stdout: line({ streakMin: 40 }) }], [], toasts, { welcomed: true });
+    engine(on, [read(CALM_DUE)], [], toasts, { welcomed: true });
     await start($);
     expect(await typed($, "next")).toEqual(DROP(NOW + REST_MS));
-    expect(toasts).toEqual([`Rest until ${hhmm(NOW + REST_MS)}. Streak 40m, Heating 68. Press Enter now to send when it ends.`]);
+    expect(toasts).toEqual([`Rest until ${hhmm(NOW + REST_MS)}. Streak 41m, Calm 14. Press Enter now to send when it ends.`]);
   });
 
-  test("a rest starts when asOf reaches restAt, whatever the streak", async ($, on) => {
-    engine(on, [{ stdout: line({ streakMin: 20, restAt: iso(ASOF) }) }]);
+  test("a rest starts when asOf reaches restAt", async ($, on) => {
+    engine(on, [read(REST_0940)]);
     await start($);
     expect(await typed($, "next")).toEqual(DROP(NOW + REST_MS));
   });
 
-  test("a rest does not start a minute before restAt, whatever the streak", async ($, on) => {
+  test("a rest does not start a minute before restAt", async ($, on) => {
     const toasts: string[] = [];
-    engine(on, [{ stdout: line({ streakMin: 45, restAt: iso(ASOF + 60_000) }) }], [], toasts, { welcomed: true });
+    engine(on, [read("2026-09-14T09:39:00.000Z")], [], toasts, { welcomed: true });
     await start($);
     expect(await typed($, "next")).toEqual({ text: "next" });
     expect(toasts).toEqual([]);
   });
 
+  // cogload prints restMin 10 so far.
   test("a rest lasts restMin minutes", async ($, on) => {
-    engine(on, [{ stdout: line({ streakMin: 40, restMin: 7 }) }]);
+    engine(on, [edited(CALM_DUE, { restMin: 7 })]);
+    await clock.set(Date.parse(CALM_DUE));
     await start($);
-    expect(await band($)).toBe(`● Heating · rest until ${hhmm(NOW + 7 * 60_000)} (7 min) · 5 skips left`);
+    expect(await band($)).toBe(`● Calm · rest until ${hhmm(Date.parse(CALM_DUE) + 7 * 60_000)} (7 min) · 5 skips left`);
     await clock.advance(7 * 60_000);
     expect(await typed($, "next")).toEqual({ text: "next" });
   });
 
-  test("the same restAt after a rest starts no second one; a new restAt does", async ($, on) => {
+  test("the same restAt after a rest starts no second one; the next streak's restAt does", async ($, on) => {
     const toasts: string[] = [];
-    let fields: Record<string, unknown> = { streakMin: 40, restAt: iso(NOW) };
-    engine(on, [() => ({ stdout: line({ asOf: iso(clock.now()), ...fields }) })], [], toasts, { welcomed: true });
+    engine(on, [live(FIRST_DUE)], [], toasts, { welcomed: true });
     await start($);
-    await clock.advance(12 * 60_000);
-    fields = { streakMin: 40, restAt: iso(NOW) };
-    await clock.advance(60_000);
+    await clock.advance(13 * 60_000);
     expect(toasts).toHaveLength(1);
     expect(await typed($, "go")).toEqual({ text: "go" });
-    fields = { streakMin: 40, restAt: iso(clock.now()) };
+    await clock.set(Date.parse("2026-09-21T10:39:30.000Z"));
+    expect(toasts).toHaveLength(1);
     await clock.advance(60_000);
-    expect(toasts).toHaveLength(2);
+    expect(toasts).toEqual([
+      `Rest until ${hhmm(NOW + REST_MS)}. Streak 41m, Calm 17. Press Enter now to send when it ends.`,
+      `Rest until ${hm("2026-09-21T10:50:30.000Z")}. Streak 41m, Calm 17. Press Enter now to send when it ends.`,
+    ]);
+    expect(await typed($, "next")).toEqual(DROP(clock.now() + REST_MS));
   });
 
-  test("a 39-minute Warming streak does not", async ($, on) => {
+  test("a 39-minute Heating streak does not", async ($, on) => {
     const toasts: string[] = [];
-    engine(on, [{ stdout: line({ streakMin: 39, level: "Warming", index: 50 }) }], [], toasts, { welcomed: true });
+    engine(on, [read("2026-09-18T15:39:30.000Z")], [], toasts, { welcomed: true });
     await start($);
     expect(await typed($, "next")).toEqual({ text: "next" });
     expect(toasts).toEqual([]);
   });
 
-  test("a Fried reading starts a rest whatever the streak", async ($, on) => {
-    engine(on, [{ stdout: line({ streakMin: 5, level: "Fried", index: 90 }) }]);
+  // cogload reads Fried only deep into a streak, past its restAt; Friday's storm stands in for a Fried hour on a fresh streak.
+  test("a Fried reading starts a rest before the streak's restAt", async ($, on) => {
+    engine(on, [live(HEATING_20, { level: "Fried" })]);
     await start($);
     expect(await typed($, "next")).toEqual(DROP(NOW + REST_MS));
   });
 
-  test("a Fried reading at streak 37 starts the rest with no warning", async ($, on) => {
-    engine(on, [{ stdout: line({ streakMin: 37, level: "Fried", index: 90 }) }]);
+  test("a Fried reading at streak 37 starts the rest with no rest-at time", async ($, on) => {
+    engine(on, [live(HEATING_37, { level: "Fried" })]);
     await start($);
     expect(await band($)).toBe(`● Fried · rest until ${hhmm(NOW + REST_MS)} (10 min) · 5 skips left`);
   });
 
   test("each held composer prompt gets when it goes, the next phrase, the minutes left and that it stays in the box", async ($, on) => {
-    engine(on, [{ stdout: line({ streakMin: 40 }) }]);
+    engine(on, [read(CALM_DUE)]);
     await start($);
     expect(await typed($, "next task")).toEqual({
       drop: `Queued for ${hhmm(NOW + REST_MS)}. Stand up and stretch. 10 min left. ${QUEUED}`,
@@ -547,14 +561,14 @@ describe("rest", () => {
   });
 
   test("the tenth held prompt starts the phrases over", async ($, on) => {
-    engine(on, [{ stdout: line({ streakMin: 40 }) }]);
+    engine(on, [read(CALM_DUE)]);
     await start($);
     for (const n of PHRASES.keys()) expect(await typed($, "next")).toEqual(DROP(NOW + REST_MS, { n }));
     expect(await typed($, "next")).toEqual(DROP(NOW + REST_MS));
   });
 
   test("a bridge prompt goes past the rest with a note for Claude", async ($, on) => {
-    engine(on, [{ stdout: line({ streakMin: 40 }) }]);
+    engine(on, [read(CALM_DUE)]);
     await start($);
     expect(await typed($, "next task", "bridge")).toEqual({ text: "next task", context: [PAST(NOW + REST_MS)] });
     expect(await typed($, "next")).toEqual(DROP(NOW + REST_MS));
@@ -568,7 +582,7 @@ describe("rest", () => {
   ] as const) {
     test(`${what} does not fill the box`, async ($, on) => {
       const fills: string[] = [];
-      engine(on, [{ stdout: line({ streakMin: 40 }) }]);
+      engine(on, [read(CALM_DUE)]);
       on("prompt.fill", (_$, e) => {
         fills.push(e.text);
         return { isFilled: true };
@@ -582,82 +596,57 @@ describe("rest", () => {
 
   for (const origin of [{ kind: "peer" }, { kind: "task-notification" }, { kind: "scheduled-trigger" }, { kind: "plugin", name: "other" }] as const) {
     test(`a ${origin.kind} prompt during a rest passes`, async ($, on) => {
-      engine(on, [{ stdout: line({ streakMin: 40 }) }]);
+      engine(on, [read(CALM_DUE)]);
       await start($);
       expect(await $.prompt.submit({ text: "report", wait: false, origin })).toEqual({ text: "report" });
     });
   }
 
   test("after the rest a prompt passes", async ($, on) => {
-    engine(on, [{ stdout: line({ streakMin: 40 }) }]);
+    engine(on, [read(CALM_DUE)]);
     await start($);
     await clock.advance(REST_MS + 1000);
     expect(await typed($, "next task")).toEqual({ text: "next task" });
   });
 
-  test("a streak rests once; a new streak rests again", async ($, on) => {
+  test("a Fried hour rests once: the streak's minutes inside the hour pass", async ($, on) => {
     const toasts: string[] = [];
-    let streakStart = NOW - 40 * 60_000;
-    engine(on, [live(() => streakStart)], [], toasts, { welcomed: true });
+    engine(on, [live(WARMING_10, { level: "Fried" })], [], toasts, { welcomed: true });
     await start($);
-    await clock.advance(15 * 60_000);
-    expect(toasts).toHaveLength(1);
-    expect(await typed($, "go")).toEqual({ text: "go" });
-    streakStart = clock.now() - 40 * 60_000;
-    await clock.advance(60_000);
-    expect(toasts).toHaveLength(2);
-    expect(await typed($, "next")).toEqual(DROP(clock.now() + REST_MS));
-  });
-
-  test("a Fried hour rests once: the next streak inside the hour passes", async ($, on) => {
-    const toasts: string[] = [];
-    let streakStart = NOW - 5 * 60_000;
-    engine(on, [live(() => streakStart, { level: "Fried", index: 90 })], [], toasts, { welcomed: true });
-    await start($);
-    await clock.advance(11 * 60_000);
-    streakStart = clock.now();
-    await clock.advance(60_000);
+    await clock.advance(12 * 60_000);
     expect(toasts).toHaveLength(1);
     expect(await typed($, "next")).toEqual({ text: "next" });
   });
 
   test("a Fried reading an hour after the last Fried rest rests again", async ($, on) => {
     const toasts: string[] = [];
-    let streakStart = NOW - 5 * 60_000;
-    engine(on, [live(() => streakStart, { level: "Fried", index: 90 })], [], toasts, { welcomed: true });
+    engine(on, [live(WARMING_10, { level: "Fried" })], [], toasts, { welcomed: true, friedAt: Date.parse(WARMING_10) - 59 * 60_000 });
     await start($);
-    await clock.advance(11 * 60_000);
-    streakStart = clock.now();
-    await clock.advance(30 * 60_000);
-    streakStart = clock.now();
-    await clock.advance(18 * 60_000);
-    expect(toasts).toHaveLength(1);
+    expect(toasts).toHaveLength(0);
     await clock.advance(60_000);
-    expect(toasts).toHaveLength(2);
+    expect(toasts).toHaveLength(1);
     expect(await typed($, "next")).toEqual(DROP(clock.now() + REST_MS));
   });
 
   test("a streak that outlives its rest rests again a full streak after that rest ended", async ($, on) => {
     const toasts: string[] = [];
-    const streakStart = NOW - 40 * 60_000;
-    engine(on, [live(() => streakStart)], [], toasts, { welcomed: true });
+    engine(on, [live(CALM_DUE)], [], toasts, { welcomed: true });
     await start($);
     expect(toasts).toHaveLength(1);
-    await clock.advance(REST_MS + 39 * 60_000);
+    await clock.advance(REST_MS + 40 * 60_000);
     expect(toasts).toHaveLength(1);
-    await clock.advance(60_000);
+    // At 10:30:45 cogload counts 91 minutes, so the streak before restAt is 40.25 minutes, the time since the rest ended at 09:50:30.
+    await clock.advance(15_000);
+    await turn($);
     expect(toasts).toHaveLength(2);
     expect(await typed($, "next")).toEqual(DROP(clock.now() + REST_MS));
   });
 
-  test("a 40-minute streak rests inside a Fried hour", async ($, on) => {
+  test("a streak rests again inside Monday's Fried hour", async ($, on) => {
     const toasts: string[] = [];
-    let streakStart = NOW - 5 * 60_000;
-    engine(on, [live(() => streakStart, { level: "Fried", index: 90 })], [], toasts, { welcomed: true });
+    engine(on, [live(FRIED)], [], toasts, { welcomed: true });
     await start($);
-    await clock.advance(11 * 60_000);
-    streakStart = clock.now();
-    await clock.advance(39 * 60_000);
+    await clock.advance(REST_MS + 40 * 60_000);
     expect(toasts).toHaveLength(1);
     await clock.advance(60_000);
     expect(toasts).toHaveLength(2);
@@ -669,14 +658,14 @@ describe("rest", () => {
     [40, "desktop", ""],
   ] as const) {
     test(`the band says when the rest ends (${columns} columns)`, async ($, on) => {
-      engine(on, [{ stdout: line({ streakMin: 40 }) }]);
+      engine(on, [read(CALM_DUE)]);
       await start($);
-      expect(await band($, { bodyColumns: columns }, surface)).toBe(`● Heating · rest until ${hhmm(NOW + REST_MS)} (10 min)${tail}`);
+      expect(await band($, { bodyColumns: columns }, surface)).toBe(`● Calm · rest until ${hhmm(NOW + REST_MS)} (10 min)${tail}`);
     });
   }
 
   test("a rest draws the band while Calm", async ($, on) => {
-    engine(on, [{ stdout: line({ streakMin: 45, level: "Calm", index: 20 }) }]);
+    engine(on, [read(CALM_45)]);
     await start($);
     expect(await band($)).toBe(`● Calm · rest until ${hhmm(NOW + REST_MS)} (10 min) · 5 skips left`);
   });
@@ -684,9 +673,9 @@ describe("rest", () => {
 
 describe("rest at", () => {
   test("a live streak shows when its rest starts, and the time stays put", async ($, on) => {
-    engine(on, [live(() => NOW - 19 * 60_000)]);
+    engine(on, [live(CALM_20)]);
     await start($);
-    const at = `● Heating · rest at ${hhmm(NOW + 21 * 60_000)}`;
+    const at = `● Calm · rest at ${hm(REST_0940)}`;
     expect(await band($)).toBe(at);
     await clock.advance(60_000);
     expect(await band($)).toBe(at);
@@ -695,61 +684,62 @@ describe("rest at", () => {
   });
 
   test("streak 37 shows the clock time, not minutes left", async ($, on) => {
-    engine(on, [{ stdout: line({ streakMin: 37 }) }]);
+    engine(on, [read(CALM_37)]);
     await start($);
-    expect(await band($)).toBe(`● Heating · ${restAt(37)}`);
+    expect(await band($)).toBe(`● Calm · rest at ${hm(REST_0940)}`);
   });
 
   test("after an override lifts the rest, the streak", async ($, on) => {
-    engine(on, [{ stdout: line({ streakMin: 40 }) }]);
+    engine(on, [read(CALM_DUE)]);
     await start($);
     expect(await typed($, "override: prod is down, fixing it")).toEqual({
       text: "override: prod is down, fixing it",
       context: [LIFTED],
     });
-    expect(await band($)).toBe("● Heating · 6h15 today");
+    expect(await band($)).toBe("● Calm · 45m today");
   });
 
   test("shows at 45 columns; a spent streak there is the level alone", async ($, on) => {
-    engine(on, [{ stdout: line({ streakMin: 37 }) }]);
+    engine(on, [read(CALM_37)]);
     await start($);
-    expect(await band($, { bodyColumns: 45 })).toBe(`● Heating · ${restAt(37)}`);
+    expect(await band($, { bodyColumns: 45 })).toBe(`● Calm · rest at ${hm(REST_0940)}`);
   });
 
   test("a spent streak at 45 columns is the level alone", async ($, on) => {
-    engine(on, [{ stdout: line({ streakMin: 37 }) }], [], [], { spent: restAtOf(37) });
+    engine(on, [read(CALM_37)], [], [], { spent: REST_0940 });
     await start($);
-    expect(await band($, { bodyColumns: 45 })).toBe("● Heating");
+    expect(await band($, { bodyColumns: 45 })).toBe("● Calm");
   });
 
-  test("draws the band while Calm", async ($, on) => {
-    engine(on, [{ stdout: line({ streakMin: 37, level: "Calm", index: 20 }) }]);
+  test("draws the band while Heating", async ($, on) => {
+    engine(on, [read(HEATING_37)]);
     await start($);
-    expect(await band($)).toBe(`● Calm · ${restAt(37)}`);
+    expect(await band($)).toBe(`● Heating · 5 sessions · rest at ${hm(REST_1541)}`);
   });
 
   test("none for a streak that already held", async ($, on) => {
-    engine(on, [{ stdout: line({ streakMin: 37 }) }], [], [], { spent: restAtOf(37) });
+    engine(on, [read(CALM_37)], [], [], { spent: REST_0940 });
     await start($);
-    expect(await band($)).toBe("● Heating · 6h15 today");
+    expect(await band($)).toBe("● Calm · 35m today");
   });
 
   test("a restAt five minutes off the spent one is another streak", async ($, on) => {
-    engine(on, [{ stdout: line({ streakMin: 37 }) }], [], [], { spent: iso(Date.parse(restAtOf(37)) - 5 * 60_000) });
+    engine(on, [read(CALM_37)], [], [], { spent: iso(Date.parse(REST_0940) - 5 * 60_000) });
     await start($);
-    expect(await band($)).toBe(`● Heating · ${restAt(37)}`);
+    expect(await band($)).toBe(`● Calm · rest at ${hm(REST_0940)}`);
   });
 
-  test("shows restAt in local time, not the streak's minutes", async ($, on) => {
-    engine(on, [{ stdout: line({ streakMin: 20, restAt: iso(ASOF + 7 * 60_000) }) }]);
+  // At 15:20:30 on a 20-minute streak, 40 minus the streak would say 15:40.
+  test("shows restAt as cogload prints it, not the streak's minutes", async ($, on) => {
+    engine(on, [read(HEATING_20)]);
     await start($);
-    expect(await band($)).toBe(`● Heating · rest at ${hhmm(ASOF + 7 * 60_000)}`);
+    expect(await band($)).toBe(`● Heating · 5 sessions · rest at ${hm(REST_1541)}`);
   });
 });
 
 describe("override", () => {
   test("after a held prompt, an override lifts the rest and sends the second line", async ($, on) => {
-    engine(on, [{ stdout: line({ streakMin: 40 }) }]);
+    engine(on, [read(CALM_DUE)]);
     await start($);
     expect(await typed($, "next")).toEqual(DROP(NOW + REST_MS));
     expect(await typed($, "override: prod is down\nfix the hotfix")).toEqual({ text: "fix the hotfix" });
@@ -757,17 +747,17 @@ describe("override", () => {
   });
 
   test("a reason of three words lifts the rest and sends the rest of the prompt", async ($, on) => {
-    engine(on, [{ stdout: line({ streakMin: 40 }) }]);
+    engine(on, [read(CALM_DUE)]);
     await start($);
     expect(await typed($, "override: prod is down\nfix the hotfix")).toEqual({ text: "fix the hotfix" });
     expect(await typed($, "next")).toEqual({ text: "next" });
-    expect(await band($)).toBe("● Heating · 6h15 today");
+    expect(await band($)).toBe("● Calm · 45m today");
   });
 
   for (const prompt of ["override: ok\nfix it", "override:", "override: prod down", "fix it\noverride: no"]) {
     test(`${JSON.stringify(prompt)} asks for a longer reason, fills nothing and keeps the rest`, async ($, on) => {
       const fills: string[] = [];
-      engine(on, [{ stdout: line({ streakMin: 40 }) }]);
+      engine(on, [read(CALM_DUE)]);
       on("prompt.fill", (_$, e) => {
         fills.push(e.text);
         return { isFilled: true };
@@ -782,7 +772,7 @@ describe("override", () => {
 
   test("a short override from a bridge goes past the rest", async ($, on) => {
     const fills: string[] = [];
-    engine(on, [{ stdout: line({ streakMin: 40 }) }]);
+    engine(on, [read(CALM_DUE)]);
     on("prompt.fill", (_$, e) => {
       fills.push(e.text);
       return { isFilled: true };
@@ -797,7 +787,7 @@ describe("override", () => {
   });
 
   test("an override alone lifts the rest and goes to Claude as a note, so the box stays empty", async ($, on) => {
-    engine(on, [{ stdout: line({ streakMin: 40 }) }]);
+    engine(on, [read(CALM_DUE)]);
     await start($);
     expect(await typed($, "override: prod is down")).toEqual({ text: "override: prod is down", context: [LIFTED] });
     expect(await typed($, "next")).toEqual({ text: "next" });
@@ -810,7 +800,7 @@ describe("override", () => {
   ] as const) {
     test(`${JSON.stringify(prompt)} lifts the rest and sends ${JSON.stringify(sent)}`, async ($, on) => {
       const store: Record<string, unknown> = {};
-      engine(on, [{ stdout: line({ streakMin: 40 }) }], [], [], store);
+      engine(on, [read(CALM_DUE)], [], [], store);
       await start($);
       expect(await typed($, prompt)).toEqual({ text: sent });
       expect(store.overrides).toEqual([{ at: NOW, reason }]);
@@ -819,7 +809,7 @@ describe("override", () => {
 
   test("an override line in the middle of a prompt is held like any other", async ($, on) => {
     const store: Record<string, unknown> = {};
-    engine(on, [{ stdout: line({ streakMin: 40 }) }], [], [], store);
+    engine(on, [read(CALM_DUE)], [], [], store);
     await start($);
     expect(await typed($, "a\noverride: prod is down now\nb")).toEqual(DROP(NOW + REST_MS));
     expect(store.overrides).toBeUndefined();
@@ -831,7 +821,7 @@ describe("override", () => {
   ] as const) {
     test(`${JSON.stringify(prompt)} lifts the rest and keeps the reason`, async ($, on) => {
       const store: Record<string, unknown> = {};
-      engine(on, [{ stdout: line({ streakMin: 40 }) }], [], [], store);
+      engine(on, [read(CALM_DUE)], [], [], store);
       await start($);
       expect(await typed($, prompt)).toEqual(sent);
       expect(store.overrides).toEqual([{ at: NOW, reason: "prod is down now" }]);
@@ -839,7 +829,7 @@ describe("override", () => {
   }
 
   test("a short skip asks for a longer reason", async ($, on) => {
-    engine(on, [{ stdout: line({ streakMin: 40 }) }]);
+    engine(on, [read(CALM_DUE)]);
     await start($);
     expect(await typed($, "skip: no")).toEqual({
       drop: "A skip needs a reason of three words or more. Your prompt is back in the box.",
@@ -848,7 +838,7 @@ describe("override", () => {
 
   for (const prompt of ["Override: prod is down", "OVERRIDE: prod is down"]) {
     test(`${JSON.stringify(prompt)}, as a phone keyboard types it, lifts the rest`, async ($, on) => {
-      engine(on, [{ stdout: line({ streakMin: 40 }) }]);
+      engine(on, [read(CALM_DUE)]);
       await start($);
       expect(await typed($, prompt)).toEqual({ text: prompt, context: [LIFTED] });
       expect(await typed($, "next")).toEqual({ text: "next" });
@@ -856,8 +846,11 @@ describe("override", () => {
   }
 });
 
-// Local time, as the plugin counts the week: NOW is Saturday 2026-10-03 in any zone from UTC-10 to UTC+13.
-const MONDAY = new Date(2026, 8, 28).getTime();
+const TUESDAY_20 = "2026-09-15T10:19:30.000Z";
+const TUESDAY_DUE = "2026-09-15T10:40:30.000Z";
+const TUESDAY = Date.parse(TUESDAY_DUE);
+// Local time, as the plugin counts the week: Tuesday's asOf is Tuesday 2026-09-15 in any zone from UTC-10 to UTC+13.
+const MONDAY = new Date(2026, 8, 14).getTime();
 const HOUR = 60 * 60_000;
 const skipsAt = (...ats: number[]) => ats.map((at) => ({ at, reason: "prod is down" }));
 const FIVE = skipsAt(...[1, 2, 3, 4, 5].map((h) => MONDAY + h * HOUR));
@@ -869,7 +862,7 @@ describe("powerbank", () => {
   for (const prompt of ["skip: prod is down now", "override: prod is down now", "fix it\nskip: prod is down now"]) {
     test(`five skips since Monday: ${JSON.stringify(prompt)} keeps the rest`, async ($, on) => {
       const store: Record<string, unknown> = { overrides: [...FIVE] };
-      engine(on, [{ stdout: line({ streakMin: 40 }) }], [], [], store);
+      engine(on, [read(TUESDAY_DUE)], [], [], store);
       await start($);
       expect(await typed($, prompt)).toEqual(EMPTY(NOW + REST_MS));
       expect(store.overrides).toEqual(FIVE);
@@ -878,7 +871,7 @@ describe("powerbank", () => {
   }
 
   test("five skips since Monday and a short reason: the powerbank, not the reason", async ($, on) => {
-    engine(on, [{ stdout: line({ streakMin: 40 }) }], [], [], { overrides: [...FIVE] });
+    engine(on, [read(TUESDAY_DUE)], [], [], { overrides: [...FIVE] });
     await start($);
     expect(await typed($, "skip: no")).toEqual(EMPTY(NOW + REST_MS));
   });
@@ -886,7 +879,7 @@ describe("powerbank", () => {
   test("five skips before Monday: the week starts over and the skip lifts the rest", async ($, on) => {
     const before = skipsAt(...[1, 2, 3, 4, 5].map((h) => MONDAY - h * HOUR));
     const store: Record<string, unknown> = { overrides: before };
-    engine(on, [{ stdout: line({ streakMin: 40 }) }], [], [], store);
+    engine(on, [read(TUESDAY_DUE)], [], [], store);
     await start($);
     expect(await typed($, "skip: prod is down now")).toEqual({ text: "skip: prod is down now", context: [LIFTED] });
     expect(store.overrides).toEqual([{ at: NOW, reason: "prod is down now" }]);
@@ -894,7 +887,7 @@ describe("powerbank", () => {
 
   test("an empty powerbank lets a bridge prompt through with its note and spends nothing", async ($, on) => {
     const store: Record<string, unknown> = { overrides: [...FIVE] };
-    engine(on, [{ stdout: line({ streakMin: 40 }) }], [], [], store);
+    engine(on, [read(TUESDAY_DUE)], [], [], store);
     await start($);
     expect(await typed($, "skip: prod is down now", "bridge")).toEqual({
       text: "skip: prod is down now",
@@ -911,69 +904,69 @@ describe("powerbank", () => {
     [skipsAt(...[1, 2, 3, 4].map((h) => MONDAY - h * HOUR), MONDAY), "4 skips left"],
   ] as const) {
     test(`during a rest the band says ${shown}`, async ($, on) => {
-      engine(on, [{ stdout: line({ streakMin: 40 }) }], [], [], { overrides });
+      engine(on, [read(TUESDAY_DUE)], [], [], { overrides });
       await start($);
-      expect(await band($)).toBe(`● Heating · rest until ${hhmm(NOW + REST_MS)} (10 min) · ${shown}`);
+      expect(await band($)).toBe(`● Calm · rest until ${hhmm(NOW + REST_MS)} (10 min) · ${shown}`);
     });
   }
 
   test("outside a rest the band shows no skips", async ($, on) => {
-    engine(on, [{ stdout: line() }], [], [], { overrides: [...FIVE] });
+    engine(on, [read(TUESDAY_20)], [], [], { overrides: [...FIVE] });
     await start($);
-    expect(await band($, { bodyColumns: 120 })).toBe(`● Heating · ${restAt(20)}`);
+    expect(await band($, { bodyColumns: 120 })).toBe(`● Calm · rest at ${hm("2026-09-15T10:40:00.000Z")}`);
   });
 });
 
 describe("store", () => {
   test("a started rest adds its start to rests and drops one eight days old", async ($, on) => {
-    const store: Record<string, unknown> = { rests: [NOW - 8 * DAY_MS, NOW - 6 * DAY_MS] };
-    engine(on, [{ stdout: line({ streakMin: 40 }) }], [], [], store);
+    const store: Record<string, unknown> = { rests: [TUESDAY - 8 * DAY_MS, TUESDAY - 6 * DAY_MS] };
+    engine(on, [read(TUESDAY_DUE)], [], [], store);
     await start($);
-    expect(store.rests).toEqual([NOW - 6 * DAY_MS, NOW]);
+    expect(store.rests).toEqual([TUESDAY - 6 * DAY_MS, TUESDAY]);
   });
 
   // A week that ends daylight saving runs 169 hours, past a seven-day trim; Monday is the trim's edge.
   test("an override drops the ones before Monday, even those under seven days old", async ($, on) => {
     const store: Record<string, unknown> = {
       overrides: [
-        { at: NOW - 7 * DAY_MS + HOUR, reason: "old one here" },
+        { at: TUESDAY - 7 * DAY_MS + HOUR, reason: "old one here" },
         { at: MONDAY, reason: "deploy went wrong" },
       ],
     };
-    engine(on, [{ stdout: line({ streakMin: 40 }) }], [], [], store);
+    engine(on, [read(TUESDAY_DUE)], [], [], store);
     await start($);
     await typed($, "override: prod is down");
     expect(store.overrides).toEqual([
       { at: MONDAY, reason: "deploy went wrong" },
-      { at: NOW, reason: "prod is down" },
+      { at: TUESDAY, reason: "prod is down" },
     ]);
   });
 
   test("a skip another session writes between this one's read and write is kept", async ($, on) => {
     const store: Record<string, unknown> = {};
-    engine(on, [{ stdout: line({ streakMin: 40 }) }], [], [], store);
+    engine(on, [read(TUESDAY_DUE)], [], [], store);
     await start($);
-    rivals.set("overrides", () => [{ at: NOW - 60_000, reason: "the other session" }]);
+    rivals.set("overrides", () => [{ at: TUESDAY - 60_000, reason: "the other session" }]);
     await typed($, "override: prod is down");
     expect(store.overrides).toEqual([
-      { at: NOW - 60_000, reason: "the other session" },
-      { at: NOW, reason: "prod is down" },
+      { at: TUESDAY - 60_000, reason: "the other session" },
+      { at: TUESDAY, reason: "prod is down" },
     ]);
   });
 
   test("a rest another session writes between this one's read and write is kept", async ($, on) => {
     const store: Record<string, unknown> = {};
-    engine(on, [{ stdout: line({ streakMin: 40 }) }], [], [], store);
-    rivals.set("rests", () => [NOW - 60_000]);
+    engine(on, [read(TUESDAY_DUE)], [], [], store);
+    rivals.set("rests", () => [TUESDAY - 60_000]);
     await start($);
-    expect(store.rests).toEqual([NOW - 60_000, NOW]);
+    expect(store.rests).toEqual([TUESDAY - 60_000, TUESDAY]);
   });
 
   test("a rest another session starts first shows no toast here and is counted once", async ($, on) => {
     const toasts: string[] = [];
     const store: Record<string, unknown> = { welcomed: true };
-    engine(on, [{ stdout: line({ streakMin: 40 }) }], [], toasts, store);
-    rivals.set("spent", () => restAtOf(40));
+    engine(on, [read(TUESDAY_DUE)], [], toasts, store);
+    rivals.set("spent", () => "2026-09-15T10:40:00.000Z");
     await start($);
     expect(toasts).toEqual([]);
     expect(store.rests).toBeUndefined();
@@ -982,8 +975,8 @@ describe("store", () => {
   test("a Fried rest another session starts first shows no toast here and is counted once", async ($, on) => {
     const toasts: string[] = [];
     const store: Record<string, unknown> = { welcomed: true };
-    engine(on, [{ stdout: line({ streakMin: 0, level: "Fried", index: 90 }) }], [], toasts, store);
-    rivals.set("friedAt", () => NOW - 1_000);
+    engine(on, [read(FRIED)], [], toasts, store);
+    rivals.set("friedAt", () => Date.parse(FRIED) - 1_000);
     await start($);
     expect(toasts).toEqual([]);
     expect(store.rests).toBeUndefined();
@@ -991,14 +984,14 @@ describe("store", () => {
 
   test("a welcome another session shows first is not shown here", async ($, on) => {
     const toasts: string[] = [];
-    engine(on, [{ stdout: line() }], [], toasts);
+    engine(on, [read(CALM_20)], [], toasts);
     rivals.set("welcomed", () => true);
     await start($);
     expect(toasts).toEqual([]);
   });
 
   test("/overrides is not registered", async ($, on) => {
-    engine(on, [{ stdout: line() }]);
+    engine(on, [read(CALM_20)]);
     await start($);
     expect(commands).not.toContain("overrides");
   });
@@ -1039,8 +1032,10 @@ const today = (live: Record<string, unknown> | null, score: Record<string, unkno
     },
   })}\n`;
 
+// Friday, so this week holds rests from Tuesday on.
+const FRIDAY = Date.parse(HEATING_20);
 const explain = async ($: Engine, on: On, answer: Run, store: Record<string, unknown> = {}) => {
-  engine(on, [{ stdout: line() }], [], [], { welcomed: true, ...store });
+  engine(on, [read(HEATING_20)], [], [], { welcomed: true, ...store });
   todayRuns = [answer];
   await start($);
   return await cogload($);
@@ -1089,7 +1084,7 @@ describe("/cogload", () => {
 
   test("a score without capped is an older cogload", async ($, on) => {
     const stdout = today({}).replace(',"capped":[],"top":"supervision"', "");
-    expect(await explain($, on, { stdout }, { rests: [NOW - DAY_MS] })).toBe(OLDER);
+    expect(await explain($, on, { stdout }, { rests: [FRIDAY - DAY_MS] })).toBe(OLDER);
   });
 
   test("no live hour", async ($, on) => {
@@ -1110,10 +1105,10 @@ describe("/cogload", () => {
       on,
       { stdout: today(null) },
       {
-        rests: [NOW - 8 * DAY_MS, NOW - 2 * DAY_MS, NOW - DAY_MS],
+        rests: [FRIDAY - 8 * DAY_MS, FRIDAY - 2 * DAY_MS, FRIDAY - DAY_MS],
         overrides: [
-          { at: NOW - 8 * DAY_MS + 60_000, reason: "old one here" },
-          { at: NOW - DAY_MS + 5 * 60_000, reason: "prod is down, fixing it" },
+          { at: FRIDAY - 8 * DAY_MS + 60_000, reason: "old one here" },
+          { at: FRIDAY - DAY_MS + 5 * 60_000, reason: "prod is down, fixing it" },
         ],
       },
     );
@@ -1126,8 +1121,8 @@ describe("/cogload", () => {
       on,
       { stdout: today(null) },
       {
-        rests: [NOW - 7 * DAY_MS - 5 * 60_000, NOW - DAY_MS],
-        overrides: [{ at: NOW - 7 * DAY_MS + 60_000, reason: "prod is down" }],
+        rests: [FRIDAY - 7 * DAY_MS - 5 * 60_000, FRIDAY - DAY_MS],
+        overrides: [{ at: FRIDAY - 7 * DAY_MS + 60_000, reason: "prod is down" }],
       },
     );
     expect(text).toBe("Nothing scored this hour.\nThis week: 1 rest taken, 5 skips left.");
@@ -1139,10 +1134,10 @@ describe("/cogload", () => {
       on,
       { stdout: today(null) },
       {
-        rests: [NOW - 3 * DAY_MS - 60_000, NOW - DAY_MS - 60_000],
+        rests: [FRIDAY - 3 * DAY_MS - 60_000, FRIDAY - DAY_MS - 60_000],
         overrides: [
-          { at: NOW - 3 * DAY_MS, reason: "deploy went wrong" },
-          { at: NOW - DAY_MS, reason: "prod is down" },
+          { at: FRIDAY - 3 * DAY_MS, reason: "deploy went wrong" },
+          { at: FRIDAY - DAY_MS, reason: "prod is down" },
         ],
       },
     );
@@ -1150,7 +1145,7 @@ describe("/cogload", () => {
   });
 
   test("the week starts Monday: a rest on Sunday is last week", async ($, on) => {
-    const text = await explain($, on, { stdout: today(null) }, { rests: [MONDAY - 12 * HOUR, NOW - DAY_MS] });
+    const text = await explain($, on, { stdout: today(null) }, { rests: [MONDAY - 12 * HOUR, FRIDAY - DAY_MS] });
     expect(text).toBe("Nothing scored this hour.\nThis week: 1 rest taken, 5 skips left.");
   });
 
@@ -1165,7 +1160,7 @@ describe("/cogload", () => {
   });
 
   test("no rests or overrides, one line", async ($, on) => {
-    expect(await explain($, on, { stdout: today(null) }, { rests: [NOW - 8 * DAY_MS] })).toBe("Nothing scored this hour.");
+    expect(await explain($, on, { stdout: today(null) }, { rests: [FRIDAY - 8 * DAY_MS] })).toBe("Nothing scored this hour.");
   });
 
   test("without cogload, the missing text", async ($, on) => {
@@ -1183,7 +1178,7 @@ describe("/cogload", () => {
   }
 
   test("/cogload is registered", async ($, on) => {
-    engine(on, [{ stdout: line() }]);
+    engine(on, [read(CALM_20)]);
     await start($);
     expect(commands).toContain("cogload");
   });
@@ -1196,7 +1191,7 @@ const OLDER = "cogload is older than this plugin: bun add -g @drakulavich/cogloa
 describe("first meeting", () => {
   test("the first session.start shows the welcome toast; a second one does not", async ($, on) => {
     const toasts: string[] = [];
-    engine(on, [{ stdout: line() }, { stdout: line() }], [], toasts);
+    engine(on, [read(CALM_20), read(CALM_20)], [], toasts);
     await start($);
     expect(toasts).toEqual([WELCOME]);
     await start($);
@@ -1216,18 +1211,18 @@ describe("first meeting", () => {
 
   test("a rest starting right after the welcome shows its toast 2.1 s later", async ($, on) => {
     const toasts: string[] = [];
-    engine(on, [{ stdout: line({ streakMin: 40 }) }], [], toasts);
+    engine(on, [read(CALM_DUE)], [], toasts);
     await start($);
     expect(toasts).toEqual([WELCOME]);
     await clock.advance(2099);
     expect(toasts).toEqual([WELCOME]);
     await clock.advance(1);
-    expect(toasts).toEqual([WELCOME, `Rest until ${hhmm(NOW + REST_MS)}. Streak 40m, Heating 68. Press Enter now to send when it ends.`]);
+    expect(toasts).toEqual([WELCOME, `Rest until ${hhmm(NOW + REST_MS)}. Streak 41m, Calm 14. Press Enter now to send when it ends.`]);
   });
 
   test("a run that cannot start shows the missing toast once, and a good run does not reset it", async ($, on) => {
     const toasts: string[] = [];
-    engine(on, ["not found", { stdout: line() }, "not found"], [], toasts, { welcomed: true });
+    engine(on, ["not found", read(CALM_20), "not found"], [], toasts, { welcomed: true });
     await start($);
     expect(toasts).toEqual([MISSING]);
     await turn($);
@@ -1237,7 +1232,7 @@ describe("first meeting", () => {
 
   test("a status line without restAt shows the older text once and no band", async ($, on) => {
     const toasts: string[] = [];
-    const old = JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(line())).filter(([k]) => k !== "restAt" && k !== "restMin")));
+    const old = JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(recorded(CALM_20))).filter(([k]) => k !== "restAt" && k !== "restMin")));
     engine(on, [{ stdout: old }, { stdout: old }], [], toasts, { welcomed: true });
     await start($);
     await turn($);
@@ -1262,7 +1257,7 @@ describe("first meeting", () => {
 describe("every minute", () => {
   test("a streak that reaches 40 minutes between turns starts a rest", async ($, on) => {
     const toasts: string[] = [];
-    engine(on, [live(() => NOW - 39 * 60_000)], [], toasts, { welcomed: true });
+    engine(on, [live("2026-09-14T09:39:30.000Z")], [], toasts, { welcomed: true });
     await start($);
     expect(await typed($, "first")).toEqual({ text: "first" });
     await clock.advance(60_000);
@@ -1271,22 +1266,22 @@ describe("every minute", () => {
   });
 
   test("the band counts down the rest", async ($, on) => {
-    engine(on, [live(() => NOW - 40 * 60_000)]);
+    engine(on, [live(CALM_DUE)]);
     await start($);
-    expect(await band($)).toBe(`● Heating · rest until ${hhmm(NOW + REST_MS)} (10 min) · 5 skips left`);
+    expect(await band($)).toBe(`● Calm · rest until ${hhmm(NOW + REST_MS)} (10 min) · 5 skips left`);
     await clock.advance(3 * 60_000);
-    expect(await band($)).toBe(`● Heating · rest until ${hhmm(NOW + REST_MS)} (7 min) · 5 skips left`);
+    expect(await band($)).toBe(`● Calm · rest until ${hhmm(NOW + REST_MS)} (7 min) · 5 skips left`);
   });
 
   test("the band drops the rest once it is over", async ($, on) => {
-    engine(on, [live(() => NOW - 40 * 60_000)]);
+    engine(on, [live(CALM_DUE)]);
     await start($);
     await clock.advance(REST_MS + 60_000);
     expect(await band($)).not.toContain("rest until");
   });
 
   test("a tick takes a reading under a minute old instead of running cogload", async ($, on) => {
-    engine(on, [live(() => NOW - 20 * 60_000)]);
+    engine(on, [live(CALM_20)]);
     await start($);
     await clock.advance(30_000);
     await turn($);
@@ -1298,7 +1293,7 @@ describe("every minute", () => {
   });
 
   test("a tick runs cogload when no reading is stored", async ($, on) => {
-    engine(on, ["not found", live(() => NOW - 20 * 60_000)]);
+    engine(on, ["not found", live(CALM_20)]);
     await start($);
     expect(runCount).toBe(1);
     await clock.advance(60_000);
@@ -1307,31 +1302,28 @@ describe("every minute", () => {
 });
 
 describe("a stale reading", () => {
-  const read = (fields: Record<string, unknown> = {}) => ({
-    stdout: line({ asOf: new Date(NOW).toISOString(), ...fields }),
-  });
   const failing = (n: number) => Array.from({ length: n }, () => ({ exitCode: 1 }));
 
   test("while cogload fails, the band draws at 4 minutes and is empty from the tick at 5", async ($, on) => {
-    engine(on, [read(), ...failing(10)]);
+    engine(on, [read(CALM_20), ...failing(10)]);
     await start($);
     await clock.advance(4 * 60_000);
-    expect(await band($)).toBe(`● Heating · ${restAt(20, NOW)}`);
+    expect(await band($)).toBe(`● Calm · rest at ${hm(REST_0940)}`);
     await clock.advance(60_000);
     expect(await band($)).toBe("");
   });
 
   test("after it clears, the next good reading draws the band", async ($, on) => {
-    engine(on, [read(), ...failing(6), live(() => NOW - 20 * 60_000)]);
+    engine(on, [read(CALM_20), ...failing(6), live(CALM_20)]);
     await start($);
     await clock.advance(6 * 60_000);
     expect(await band($)).toBe("");
     await clock.advance(60_000);
-    expect(await band($)).toBe(`● Heating · ${restAt(20, NOW)}`);
+    expect(await band($)).toBe(`● Calm · rest at ${hm(REST_0940)}`);
   });
 
   test("a rest keeps holding prompts after its reading clears", async ($, on) => {
-    engine(on, [read({ streakMin: 40 }), ...failing(10)]);
+    engine(on, [read(CALM_DUE), ...failing(10)]);
     await start($);
     await clock.advance(5 * 60_000);
     expect(await band($)).toBe("");
@@ -1350,11 +1342,11 @@ describe("cogload in ~/.bun/bin", () => {
     const logs: string[] = [];
     const toasts: string[] = [];
     engine(on, ["not found"], logs, toasts, { welcomed: true });
-    binRuns = [{ stdout: line() }];
+    binRuns = [read(CALM_20)];
     await start($);
     const text = await band($);
     expectNoHome([text]);
-    expect(text).toBe(`● Heating · ${restAt(20)}`);
+    expect(text).toBe(`● Calm · rest at ${hm(REST_0940)}`);
     expect(calls).toEqual([STATUS, [BIN, "status"]]);
     expect(toasts).toEqual([]);
     expect(logs).toEqual([]);
@@ -1367,7 +1359,7 @@ describe("cogload in ~/.bun/bin", () => {
   ] as const) {
     test(`with PATH ${what}, the fallback runs with PATH ${path}`, async ($, on) => {
       engine(on, ["not found"], [], [], { welcomed: true }, env);
-      binRuns = [{ stdout: line() }];
+      binRuns = [read(CALM_20)];
       await start($);
       expect(paths).toEqual([undefined, path]);
     });
@@ -1376,7 +1368,7 @@ describe("cogload in ~/.bun/bin", () => {
   test("without cogload on the PATH, /cogload reads from ~/.bun/bin", async ($, on) => {
     const logs: string[] = [];
     const toasts: string[] = [];
-    engine(on, [{ stdout: line() }], logs, toasts, { welcomed: true, rests: [NOW - DAY_MS] });
+    engine(on, [read(HEATING_20)], logs, toasts, { welcomed: true, rests: [FRIDAY - DAY_MS] });
     todayRuns = ["not found"];
     binRuns = [{ stdout: today({ sessions: 5 }, { capped: ["parallel"] }) }];
     await start($);
@@ -1413,7 +1405,7 @@ describe("cogload in ~/.bun/bin", () => {
       const logs: string[] = [];
       const toasts: string[] = [];
       engine(on, [run], logs, toasts, { welcomed: true });
-      binRuns = [{ stdout: line() }];
+      binRuns = [read(CALM_20)];
       await start($);
       await clock.advance(0);
       const text = await band($);
@@ -1428,7 +1420,7 @@ describe("cogload in ~/.bun/bin", () => {
 describe("held prompts come back after a bare skip", () => {
   const setup = (on: On, store: Record<string, unknown> = {}, logs: string[] = [], toasts: string[] = []) => {
     const fills: { text: string; mode?: string }[] = [];
-    engine(on, [{ stdout: line({ streakMin: 40 }) }], logs, toasts, store);
+    engine(on, [read(CALM_DUE)], logs, toasts, store);
     on("prompt.fill", (_$, e) => {
       fills.push({ text: e.text, mode: e.mode });
       return { isFilled: true };
@@ -1521,7 +1513,7 @@ describe("held prompts come back after a bare skip", () => {
 describe("queued prompts", () => {
   const REFUSED = "Your queued prompt did not go: a hook dropped it. It stays in the box, and goes at the next minute.";
   // The box as Claude Code keeps it: a dropped prompt goes back in, an entered one leaves it empty, a fill replaces it.
-  const setup = (on: On, runs: Run[] = [{ stdout: line({ streakMin: 40 }) }], store: Record<string, unknown> = {}) => {
+  const setup = (on: On, runs: Run[] = [read(CALM_DUE)], store: Record<string, unknown> = {}) => {
     const box = { text: "" };
     const fills: string[] = [];
     const toasts: string[] = [];
@@ -1580,7 +1572,7 @@ describe("queued prompts", () => {
   });
 
   test("a prompt sent after the rest ends goes as typed, and the draft after it stays", async ($, on) => {
-    const { box, enter } = setup(on, [{ stdout: line() }, { stdout: line({ streakMin: 40 }) }]);
+    const { box, enter } = setup(on, [read("2026-09-14T09:39:30.000Z"), read(CALM_DUE)]);
     await start($);
     await clock.advance(30_000);
     await turn($);
@@ -1654,7 +1646,7 @@ describe("queued prompts", () => {
 
   test("a rest another session lifts sends the queued box at the next minute, with a fresh reading", async ($, on) => {
     const store: Record<string, unknown> = {};
-    const { enter } = setup(on, [live(() => NOW - 40 * 60_000)], store);
+    const { enter } = setup(on, [live(CALM_DUE)], store);
     await start($);
     await enter($, "plan");
     await clock.advance(90_000);
@@ -1752,11 +1744,13 @@ describe("queued prompts", () => {
 });
 
 describe("active sessions", () => {
-  const WARN = (n: number) => `${n} active sessions in 30 min. Finish this one before the next.`;
-  const SPENT = { spent: iso(NOW + 20 * 60_000) };
-  const at = (activeSessions: number, fields: Record<string, unknown> = {}) =>
-    live(() => NOW - 20 * 60_000, { sessions: 6, activeSessions, singleActionSessions: 0, ...fields });
-  const threeOnce = (): Run => ({ stdout: line({ asOf: iso(NOW), activeSessions: 3, singleActionSessions: 0 }) });
+  const WARN = (n: number, single: number) =>
+    single === 0
+      ? `${n} active sessions in 30 min. Finish this one before the next.`
+      : `${n} active sessions in 30 min, ${single} with one action. Finish this one before the next.`;
+  const FRI_3 = "2026-09-18T15:03:30.000Z";
+  const FRI_4 = "2026-09-18T15:04:30.000Z";
+  const FRI_5 = "2026-09-18T15:05:30.000Z";
   const warnings = (toasts: string[]) => toasts.filter((text) => text.includes("active sessions"));
   // From open() on, this plugin's $.state is a second session's, empty, while the store stays shared.
   const setup = (on: On, runs: Run[], store: Record<string, unknown> = {}) => {
@@ -1776,19 +1770,19 @@ describe("active sessions", () => {
 
   test("a prompt in a resumed session at four active passes and warns two seconds later", async ($, on) => {
     const store: Record<string, unknown> = {};
-    const { toasts } = setup(on, [at(4)], store);
+    const { toasts } = setup(on, [live(FRI_4)], store);
     turns = 7;
     await start($);
     expect(await typed($, "plan")).toEqual({ text: "plan" });
     await clock.advance(1_999);
     expect(toasts).toEqual([]);
     await clock.advance(1);
-    expect(toasts).toEqual(["4 active sessions in 30 min. Finish this one before the next."]);
+    expect(toasts).toEqual(["4 active sessions in 30 min, 2 with one action. Finish this one before the next."]);
     expect(store.overToastAt).toBe(NOW + 2_000);
   });
 
   test("a warning another session shows first is not shown here", async ($, on) => {
-    const { toasts } = setup(on, [at(4)]);
+    const { toasts } = setup(on, [live(FRI_4)]);
     await start($);
     rivals.set("overToastAt", () => NOW + 1_000);
     await typed($, "plan");
@@ -1797,7 +1791,7 @@ describe("active sessions", () => {
   });
 
   test("three active sessions warn about nothing, whatever sessions says", async ($, on) => {
-    const { toasts } = setup(on, [at(3, { sessions: 6 })]);
+    const { toasts } = setup(on, [live("2026-09-14T15:22:30.000Z")]);
     await start($);
     await typed($, "plan");
     await clock.advance(5 * 60_000);
@@ -1806,7 +1800,7 @@ describe("active sessions", () => {
 
   test("a session with no prompt leaves the warning to the one that has it", async ($, on) => {
     const store: Record<string, unknown> = {};
-    const { toasts, open } = setup(on, [at(4)], store);
+    const { toasts, open } = setup(on, [live(FRI_4)], store);
     await start($);
     await clock.advance(2 * 60_000);
     expect(warnings(toasts)).toEqual([]);
@@ -1814,18 +1808,20 @@ describe("active sessions", () => {
     open();
     await typed($, "plan");
     await clock.advance(2_000);
-    expect(warnings(toasts)).toEqual([WARN(4)]);
+    expect(warnings(toasts)).toEqual([WARN(5, 2)]);
   });
 
-  for (const [active, minutesAgo, expected] of [
-    [4, 59, []],
-    [4, 60, [WARN(4)]],
-    [5, 19, []],
-    [5, 20, [WARN(5)]],
+  // The prompt goes two seconds before the minute the count first reads `active`.
+  for (const [active, from, minutesAgo, expected] of [
+    [4, FRI_3, 59, []],
+    [4, FRI_3, 60, [WARN(4, 2)]],
+    [5, FRI_4, 19, []],
+    [5, FRI_4, 20, [WARN(5, 2)]],
   ] as const) {
     test(`${active} active, the last warning ${minutesAgo} minutes before the reading: ${expected.length} warnings`, async ($, on) => {
-      const { toasts } = setup(on, [threeOnce(), at(active)], { overToastAt: NOW + 2_000 - minutesAgo * 60_000 });
+      const { toasts } = setup(on, [live(from)], { overToastAt: Date.parse(from) + 60_000 - minutesAgo * 60_000 });
       await start($);
+      await clock.advance(58_000);
       await typed($, "plan");
       await clock.advance(2_000);
       await turn($);
@@ -1834,62 +1830,57 @@ describe("active sessions", () => {
   }
 
   test("the latch a 0.15.0 session keeps moving does not stop the warning", async ($, on) => {
-    const { toasts } = setup(on, [at(4)], { overSeenAt: NOW });
+    const { toasts } = setup(on, [live(FRI_4)], { overSeenAt: Date.parse(FRI_4) });
     await start($);
     await typed($, "plan");
     await clock.advance(2_000);
-    expect(warnings(toasts)).toEqual([WARN(4)]);
+    expect(warnings(toasts)).toEqual([WARN(4, 2)]);
   });
 
+  // The count reaches four at 15:04:30, three minutes after a prompt at 15:01:30.
   for (const [name, promptAt, expected] of [
-    ["three minutes", 0, [WARN(4)]],
+    ["three minutes", 60_000, [WARN(4, 2)]],
     ["three minutes and a millisecond", 59_999, []],
   ] as const) {
     test(`a count first at four ${name} after the prompt: ${expected.length} warnings`, async ($, on) => {
-      let isFour = false;
-      const { toasts } = setup(on, [() => at(isFour ? 4 : 3)()]);
-      const tickAt = promptAt === 0 ? 180_000 : 240_000;
+      const { toasts } = setup(on, [live("2026-09-18T15:00:30.000Z")]);
       await start($);
       await clock.advance(promptAt);
       await typed($, "plan");
-      await clock.advance(tickAt - 1 - promptAt);
-      isFour = true;
-      await clock.advance(1);
+      await clock.set(Date.parse(FRI_4));
       expect(warnings(toasts)).toEqual([...expected]);
     });
   }
 
   test("a second prompt ten minutes after the first, still at five, warns no more", async ($, on) => {
-    const { toasts } = setup(on, [at(5)], { ...SPENT });
+    const { toasts } = setup(on, [live(HEATING_20)]);
     await start($);
     await typed($, "plan");
     await clock.advance(2_000 + 10 * 60_000);
     await typed($, "next");
     await clock.advance(2_000);
-    expect(warnings(toasts)).toEqual([WARN(5)]);
+    expect(warnings(toasts)).toEqual([WARN(5, 0)]);
   });
 
   test("a fifth session within three minutes of a prompt that four kept quiet warns", async ($, on) => {
-    let isFive = false;
-    const { toasts } = setup(on, [() => at(isFive ? 5 : 4)()], { overToastAt: NOW - 30 * 60_000 });
+    const { toasts } = setup(on, [live(FRI_4)], { overToastAt: Date.parse(FRI_4) - 30 * 60_000 });
     await start($);
     await typed($, "plan");
     await clock.advance(2_000);
     expect(warnings(toasts)).toEqual([]);
-    isFive = true;
     await clock.advance(58_000);
-    expect(warnings(toasts)).toEqual([WARN(5)]);
+    expect(warnings(toasts)).toEqual([WARN(5, 2)]);
   });
 
   for (const [name, fields, kind, store] of [
     ["a bridge prompt", {}, "bridge", {}],
-    ["a prompt held by a rest", {}, "composer", { restUntil: NOW + REST_MS }],
-    ["a reading six minutes old", { asOf: iso(NOW - 6 * 60_000) }, "composer", {}],
+    ["a prompt held by a rest", {}, "composer", { restUntil: Date.parse(FRI_4) + REST_MS }],
+    ["a reading six minutes old", { asOf: "2026-09-18T14:58:30.000Z" }, "composer", {}],
     ["a reading without activeSessions", { activeSessions: undefined }, "composer", {}],
     ["a reading without singleActionSessions", { singleActionSessions: undefined }, "composer", {}],
   ] as const) {
     test(`${name} warns about nothing, and no older-cogload toast shows`, async ($, on) => {
-      const { toasts } = setup(on, [at(4, fields)], { ...store });
+      const { toasts } = setup(on, [live(FRI_4, fields)], { ...store });
       await start($);
       await typed($, "plan", kind);
       await clock.advance(3 * 60_000);
@@ -1899,36 +1890,44 @@ describe("active sessions", () => {
   }
 
   test("a fresh session's first prompt with three others passes", async ($, on) => {
-    setup(on, [at(3, { sessions: 3 })]);
+    setup(on, [live(FRI_3)]);
     await start($);
     expect(await typed($, "plan")).toEqual({ text: "plan" });
   });
 
-  for (const [name, activeSessions, columns, store, shown] of [
-    ["six at 50 columns", 6, 50, SPENT, "● Heating · 6 sessions · 6h15 today"],
-    ["six at 49 columns", 6, 49, SPENT, "● Heating"],
-    ["three", 3, 50, SPENT, "● Heating · 6h15 today"],
-    ["six during a rest", 6, 50, { restUntil: NOW + 5 * 60_000 }, `● Heating · rest until ${hhmm(NOW + 5 * 60_000)} (5 min) · 5 skips left`],
+  for (const [name, asOf, columns, store, shown] of [
+    ["five at 50 columns", HEATING_20, 50, { spent: REST_1541 }, "● Heating · 5 sessions · 25m today"],
+    ["five at 49 columns", HEATING_20, 49, { spent: REST_1541 }, "● Heating"],
+    ["three", FRI_3, 50, { spent: REST_1541 }, "● Calm · 5m today"],
+    [
+      "five during a rest",
+      HEATING_20,
+      50,
+      { restUntil: Date.parse(HEATING_20) + 5 * 60_000 },
+      `● Heating · rest until ${hm("2026-09-18T15:25:30.000Z")} (5 min) · 5 skips left`,
+    ],
   ] as const) {
     test(`the band with ${name}`, async ($, on) => {
-      setup(on, [at(activeSessions)], { ...store });
+      setup(on, [live(asOf)], { ...store });
       await start($);
       expect(await band($, { bodyColumns: columns })).toBe(shown);
     });
   }
 
+  // Monday 15:20:30 prints five active; the same line six minutes old shows none.
   test("a reading six minutes old shows no count", async ($, on) => {
-    setup(on, [at(6, { asOf: iso(NOW - 6 * 60_000), streakMin: 0, restAt: null })]);
+    setup(on, [edited("2026-09-14T15:20:30.000Z", { asOf: "2026-09-14T15:14:30.000Z" })]);
+    await clock.set(Date.parse("2026-09-14T15:20:30.000Z"));
     await start($);
-    expect(await band($)).toBe("● Heating · 6h15 today");
+    expect(await band($)).toBe("● Calm · 6h00 today");
   });
 
-  for (const [single, expected] of [
-    [2, "6 active sessions in 30 min, 2 with one action. Finish this one before the next."],
-    [0, "6 active sessions in 30 min. Finish this one before the next."],
+  for (const [asOf, expected] of [
+    [FRI_5, "5 active sessions in 30 min, 2 with one action. Finish this one before the next."],
+    [HEATING_20, "5 active sessions in 30 min. Finish this one before the next."],
   ] as const) {
-    test(`${single} other sessions with one action in the warning`, async ($, on) => {
-      const { toasts } = setup(on, [at(6, { singleActionSessions: single })]);
+    test(`the warning at ${asOf} names the sessions with one action`, async ($, on) => {
+      const { toasts } = setup(on, [live(asOf)]);
       await start($);
       await typed($, "plan");
       await clock.advance(2_000);
@@ -1936,13 +1935,13 @@ describe("active sessions", () => {
     });
   }
 
-  for (const [name, store, runs] of [
-    ["armed runs cogload two seconds after the prompt", {}, 2],
-    ["exactly twenty minutes old runs cogload two seconds after the prompt", { overToastAt: NOW - 20 * 60_000 }, 2],
-    ["ten minutes old runs nothing before the minute", { overToastAt: NOW - 10 * 60_000 }, 1],
+  for (const [name, overToastAt, runs] of [
+    ["armed runs cogload two seconds after the prompt", undefined, 2],
+    ["exactly twenty minutes old runs cogload two seconds after the prompt", Date.parse(FRI_3) - 20 * 60_000, 2],
+    ["ten minutes old runs nothing before the minute", Date.parse(FRI_3) - 10 * 60_000, 1],
   ] as const) {
     test(`a latch ${name}`, async ($, on) => {
-      setup(on, [at(3)], { ...store });
+      setup(on, [live(FRI_3)], overToastAt === undefined ? {} : { overToastAt });
       await start($);
       await typed($, "plan");
       await clock.advance(59_000);
@@ -1950,17 +1949,16 @@ describe("active sessions", () => {
     });
   }
 
+  // From 15:02:30 the count reads three at 15:03:30 and four at 15:04:30, inside three minutes of the prompt.
   test("a fresh reading an older plugin stores stops neither the warning nor the count", async ($, on) => {
     const store: Record<string, unknown> = {};
-    let isFour = false;
-    const { toasts } = setup(on, [() => at(isFour ? 4 : 3)()], store);
+    const { toasts } = setup(on, [live("2026-09-18T15:02:30.000Z")], store);
     await start($);
     await typed($, "plan");
     await clock.advance(110_000);
-    isFour = true;
-    store.reading = JSON.parse(line({ asOf: iso(NOW + 110_000), sessions: 6 }));
+    store.reading = JSON.parse(recorded(FRI_3));
     await clock.advance(10_000);
-    expect(warnings(toasts)).toEqual([WARN(4)]);
+    expect(warnings(toasts)).toEqual([WARN(4, 2)]);
     expect(await band($)).toContain("4 sessions");
   });
 });
@@ -1975,7 +1973,8 @@ describe("active hours", () => {
     d.setHours(h, m, 0, 0);
     return d.getTime() < clock.now() ? d.getTime() + DAY_MS : d.getTime();
   };
-  const quiet = (): Partial<Answer> => ({ stdout: line({ asOf: iso(clock.now()), streakMin: 0, restAt: null, activeMin: 0 }) });
+  // These tests move the clock by local hours, so the minutes they read depend on the zone: AFTER's line stands in for each, printed at the clock's time.
+  const quiet = (): Partial<Answer> => edited(AFTER, { asOf: iso(clock.now()) });
   const setup = async ($: Engine, on: On, h: number, m = 0, store: Record<string, unknown> = {}) => {
     const toasts: string[] = [];
     store.welcomed = true;
@@ -1990,7 +1989,7 @@ describe("active hours", () => {
     expect(await typed($, "plan")).toEqual({ text: "plan" });
     await clock.advance(0);
     expect(offToasts(toasts)).toEqual([]);
-    expect(await band($)).toBe("● Heating");
+    expect(await band($)).toBe("● Calm · 6h00 today");
   });
 
   test("set to 09:00-18:00, a prompt at 20:00 goes and raises the toast", HOURS, async ($, on) => {
@@ -2005,13 +2004,13 @@ describe("active hours", () => {
     await typed($, "plan");
     await clock.advance(0);
     expect(offToasts(toasts)).toEqual([]);
-    expect(await band($)).toBe("● Heating");
+    expect(await band($)).toBe("● Calm · 6h00 today");
     await clock.set(local(18));
     expect(await typed($, "plan")).toEqual({ text: "plan" });
     await clock.advance(0);
     expect(offToasts(toasts)).toEqual([ENDED("18:00")]);
     expect(store.offWarnedAt).toBe(clock.now());
-    expect(await band($)).toBe("● Heating · off hours since 18:00");
+    expect(await band($)).toBe("● Calm · off hours since 18:00");
     await clock.set(local(18, 10));
     await typed($, "plan");
     await clock.set(local(7));
@@ -2052,12 +2051,12 @@ describe("active hours", () => {
     await typed($, "plan");
     await clock.advance(0);
     expect(offToasts(toasts)).toEqual([]);
-    expect(await band($)).toBe("● Heating");
+    expect(await band($)).toBe("● Calm · 6h00 today");
     await clock.set(local(6));
     await typed($, "plan");
     await clock.advance(0);
     expect(offToasts(toasts)).toEqual([ENDED("06:00")]);
-    expect(await band($)).toBe("● Heating · off hours since 06:00");
+    expect(await band($)).toBe("● Calm · off hours since 06:00");
     await clock.set(local(21, 59));
     await typed($, "plan");
     await clock.advance(0);
@@ -2099,8 +2098,8 @@ describe("active hours", () => {
   ] as const) {
     test(`${hours.activeFrom}-${hours.activeUntil} says ${missing} is missing, once per load`, { options: hours }, async ($, on) => {
       const { toasts } = await setup($, on, 20);
-      expect(await band($, { bodyColumns: 40 })).toBe(`● Heating · active hours need ${missing}`);
-      expect(await band($)).toBe(`● Heating · active hours need ${missing}`);
+      expect(await band($, { bodyColumns: 40 })).toBe(`● Calm · active hours need ${missing}`);
+      expect(await band($)).toBe(`● Calm · active hours need ${missing}`);
       expect(await typed($, "plan")).toEqual({ text: "plan" });
       await clock.advance(3000);
       expect(toasts).toEqual([`Active hours need ${missing} too. Pick it in /config.`]);
@@ -2127,9 +2126,9 @@ describe("active hours", () => {
   }
 
   test("one bound set keeps a running rest's part in the band", { options: { activeFrom: "09:00", activeUntil: "off" } }, async ($, on) => {
-    engine(on, [{ stdout: line({ streakMin: 40 }) }], [], [], { welcomed: true });
+    engine(on, [read(CALM_DUE)], [], [], { welcomed: true });
     await start($);
-    expect(await band($)).toBe(`● Heating · rest until ${hhmm(NOW + REST_MS)} (10 min) · 5 skips left`);
+    expect(await band($)).toBe(`● Calm · rest until ${hhmm(NOW + REST_MS)} (10 min) · 5 skips left`);
   });
 
   for (const [hours, expected] of [
@@ -2141,7 +2140,7 @@ describe("active hours", () => {
       await typed($, "plan");
       await clock.advance(0);
       expect(offToasts(toasts)).toEqual(expected.map(ENDED));
-      expect(await band($)).toBe(expected.length === 0 ? "● Heating" : `● Heating · off hours since ${expected[0]}`);
+      expect(await band($)).toBe(expected.length === 0 ? "● Calm · 6h00 today" : `● Calm · off hours since ${expected[0]}`);
     });
   }
 });
