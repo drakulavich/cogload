@@ -4,7 +4,7 @@ import { chmod, cp, mkdtemp, open, readdir, rm, symlink, utimes } from "node:fs/
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { report } from "../../src/lib/report/index.ts";
-import { bigToolResult, prompt, writeTree } from "../helpers/transcript.ts";
+import { bigToolResult, mode, prompt, writeTree } from "../helpers/transcript.ts";
 
 const A = "aaaaaaaa-1111-4111-8111-111111111111";
 const B = "bbbbbbbb-1111-4111-8111-111111111111";
@@ -61,7 +61,7 @@ describe("report", () => {
         // the window, so the tail check keeps it.
         {
           path: "proj/restored.jsonl",
-          lines: [prompt("2026-09-14T13:00:00.000Z", A)],
+          lines: [prompt("2026-09-14T13:00:00.000Z", A), mode(A, "default")],
           mtime: "2026-08-01T00:00:00.000Z",
         },
         // Genuinely old: mtime and the only record both before the window.
