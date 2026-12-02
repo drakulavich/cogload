@@ -64,6 +64,7 @@ let calls: string[][] = [];
 let paths: (string | undefined)[] = [];
 let sent: string[] = [];
 let notes: string[] = [];
+let notifyDeny: string | undefined;
 // What the engine answers the plugin's next own prompt with, in place of entering it.
 let refusals: (string | Error)[] = [];
 // What `$.session.turns()` answers: the user prompts the session has sent.
@@ -91,6 +92,7 @@ const engine = (
   paths = [];
   sent = [];
   notes = [];
+  notifyDeny = undefined;
   refusals = [];
   turns = 0;
   rivals = new Map();
@@ -132,6 +134,7 @@ const engine = (
     return { value: { command: e.name } };
   });
   on("ui.notify", (_$, e) => {
+    if (notifyDeny !== undefined) return { deny: notifyDeny };
     notes.push(e.text);
     return { value: { isSent: true, channel: "iterm2" } };
   });
@@ -498,6 +501,13 @@ describe("rest", () => {
     await start($);
     await clock.advance(60_000);
     expect(notes).toEqual([`Rest until ${hhmm(NOW + REST_MS)}. Streak 41m, Calm 14. Press Enter now to send when it ends.`]);
+  });
+
+  test("a refused notification still leaves the band on the rest's reading", async ($, on) => {
+    engine(on, [read(CALM_DUE)], [], [], { welcomed: true });
+    notifyDeny = "notifications are off";
+    await start($);
+    expect(await band($)).toBe(`● Calm · rest until ${hhmm(NOW + REST_MS)} (10 min) · 5 skips left`);
   });
 
   test("a rest starts when asOf reaches restAt", async ($, on) => {
