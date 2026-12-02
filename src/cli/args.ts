@@ -1,10 +1,13 @@
 import { localDate } from "../lib/metrics/index.ts";
+import { instantOf, type RestEvent } from "../lib/rests/index.ts";
 
 export const USAGE = `usage: cogload [window]                 the last 7 days, one cell per hour
        cogload today|yesterday|<date>   one day, one row per active hour
        cogload card [window] [--out]    the last 14 days as one picture
        cogload trend [window]           the last 28 days in one screen
        cogload status                   write today's load for a status line
+       cogload rest start|lift --at <instant>
+                                        record a rest, for the plugin
 
 window:
   --days <N>        the last N days, 1..90; with --to, N days ending there
@@ -29,7 +32,7 @@ bugs, ideas and a star: github.com/drakulavich/cogload`;
 export const HINT = "run 'cogload --help' for usage";
 
 export type Args = {
-  command: "grid" | "day" | "card" | "trend" | "status";
+  command: "grid" | "day" | "card" | "trend" | "status" | "rest";
   to: string;
   days: number;
   explain: boolean;
@@ -39,6 +42,7 @@ export type Args = {
   color: boolean;
   verbose: boolean;
   cache: boolean;
+  rest: { event: RestEvent; at: number } | null;
 };
 
 export class UsageError extends Error {}
@@ -105,11 +109,14 @@ export function parseArgs(argv: string[], now: Date, env: Record<string, string 
     color: isTTY && !env.NO_COLOR,
     verbose: false,
     cache: true,
+    rest: null,
   };
   let days: string | null = null;
   let from: string | null = null;
   let to: string | null = null;
+  let at: string | null = null;
   let jsonFlag = false;
+  const given = new Set<string>();
   const positional: string[] = [];
   // A value flag given twice is a usage error; bare flags are idempotent and untracked.
   const seen = new Set<string>();
@@ -121,6 +128,7 @@ export function parseArgs(argv: string[], now: Date, env: Record<string, string 
       inline = arg.slice(eq + 1);
       arg = arg.slice(0, eq);
     }
+    if (arg.startsWith("-")) given.add(arg);
     const bare = (): void => {
       if (inline !== null) throw new UsageError(`unknown flag${named(argv[i]!)}`);
     };
@@ -184,11 +192,16 @@ export function parseArgs(argv: string[], now: Date, env: Record<string, string 
       case "--out":
         a.out = value();
         break;
+      case "--at":
+        at = value();
+        break;
       default:
         if (arg.startsWith("-")) throw new UsageError(`unknown flag${named(arg)}`);
         positional.push(arg);
     }
   }
+  if (positional[0] === "rest") return restArgs(a, positional.slice(1), at, given);
+  if (at !== null) throw new UsageError("--at applies to rest only");
   if (positional.length > 1) throw new UsageError(`unexpected argument${named(positional[1]!)}`);
   const [word] = positional;
   if (word === undefined) a.command = "grid";
@@ -222,4 +235,14 @@ export function parseArgs(argv: string[], now: Date, env: Record<string, string 
     if (bare) throw new UsageError(`--out needs a file name before .${bare[1]}`);
   }
   return a;
+}
+
+function restArgs(a: Args, words: string[], at: string | null, given: Set<string>): Args {
+  const [event, extra] = words;
+  if ((event !== "start" && event !== "lift") || extra !== undefined) throw new UsageError("rest takes start or lift");
+  if ([...given].some((f) => f !== "--at")) throw new UsageError("rest takes only --at");
+  if (at === null) throw new UsageError("rest needs --at <instant>");
+  const ms = instantOf(at);
+  if (ms === null) throw new UsageError(`--at must be an instant like 2026-09-15T10:00:00Z${got(at)}`);
+  return { ...a, command: "rest", rest: { event, at: ms } };
 }

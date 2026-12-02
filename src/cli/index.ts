@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { openCache } from "../lib/transcripts/index.ts";
 import type { Timing } from "../lib/report/index.ts";
 import { HelpRequested, HINT, parseArgs, USAGE, UsageError, VersionRequested } from "./args.ts";
-import { card, status, table, trend } from "./commands.io.ts";
+import { card, rest, status, table, trend } from "./commands.io.ts";
 import { timingLines } from "./timing.ts";
 
 // Read only when --version is handled, so a broken package.json fails inside
@@ -37,6 +37,7 @@ async function main(): Promise<number> {
   const argv = process.argv.slice(2);
   const now = new Date();
   const a = parseArgs(argv, now, process.env, process.stdout.isTTY === true, join(homedir(), ".claude", "projects"));
+  if (a.command === "rest") return rest(a);
   const timing = a.verbose ? ({ startMs: performance.now() } as Timing) : undefined;
   const t = performance.now();
   const cache = a.cache ? openCache(process.env) : null;

@@ -61,6 +61,9 @@ let commands: string[] = [];
 let todayRuns: Run[] = [];
 let binRuns: Run[] = [];
 let calls: string[][] = [];
+// Each `cogload rest` run, apart from the status runs; restHangs keeps every one of them running.
+let rests: string[][] = [];
+let restHangs = false;
 let paths: (string | undefined)[] = [];
 let sent: string[] = [];
 let notes: string[] = [];
@@ -89,6 +92,8 @@ const engine = (
   todayRuns = [];
   binRuns = [];
   calls = [];
+  rests = [];
+  restHangs = false;
   paths = [];
   sent = [];
   notes = [];
@@ -155,6 +160,11 @@ const engine = (
     return Text({ children: ENGINE_BAND });
   });
   on("process.run", async (_$, e) => {
+    if (e.argv[1] === "rest") {
+      rests.push([...e.argv]);
+      if (restHangs) await new Promise(() => {});
+      return { value: { exitCode: 0, stdout: "", stderr: "", isStdoutTruncated: false, isStderrTruncated: false } };
+    }
     calls.push([...e.argv]);
     paths.push(e.init?.env?.PATH);
     const isToday = e.argv[1] === "today";
@@ -2204,4 +2214,48 @@ describe("active hours", () => {
       expect(await band($)).toBe(expected.length === 0 ? "● Calm · 6h00 today" : `● Calm · off hours since ${expected[0]}`);
     });
   }
+});
+
+describe("rests log", () => {
+  test("a due rest runs cogload rest start at the rest's start", async ($, on) => {
+    engine(on, [read(CALM_DUE)], [], [], { welcomed: true });
+    await start($);
+    expect(rests).toEqual([["cogload", "rest", "start", "--at", iso(NOW)]]);
+  });
+
+  test("a skip of three words runs cogload rest lift at the skip", async ($, on) => {
+    engine(on, [read(CALM_DUE)], [], [], { welcomed: true });
+    await start($);
+    await clock.advance(60_000);
+    await typed($, "skip: prod is down\nfix it");
+    expect(rests).toEqual([
+      ["cogload", "rest", "start", "--at", iso(NOW)],
+      ["cogload", "rest", "lift", "--at", iso(NOW + 60_000)],
+    ]);
+  });
+
+  test("a refused skip runs no lift", async ($, on) => {
+    engine(on, [read(CALM_DUE)], [], [], { welcomed: true });
+    await start($);
+    await typed($, "skip: prod down\nfix it");
+    expect(rests.map((r) => r[2])).toEqual(["start"]);
+  });
+
+  test("a skip with the powerbank empty runs no lift", async ($, on) => {
+    engine(on, [read(TUESDAY_DUE)], [], [], { overrides: [...FIVE] });
+    await start($);
+    await typed($, "skip: prod is down now");
+    expect(rests.map((r) => r[2])).toEqual(["start"]);
+  });
+
+  test("a cogload rest that never returns holds up neither the rest nor the skip", async ($, on) => {
+    const toasts: string[] = [];
+    engine(on, [read(CALM_DUE)], [], toasts, { welcomed: true });
+    restHangs = true;
+    await start($);
+    expect(toasts).toHaveLength(1);
+    expect(await typed($, "next")).toEqual(DROP(NOW + REST_MS));
+    expect(await typed($, "skip: prod is down\nfix it")).toEqual({ text: "fix it" });
+    expect(rests.map((r) => r[2])).toEqual(["start", "lift"]);
+  });
 });

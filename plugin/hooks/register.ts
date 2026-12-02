@@ -246,6 +246,7 @@ const startRestIfDue = async ($: EngineInterface, s: Status) => {
   if (friedAt !== null && !(await $.store.set("friedAt", now, { ifVersion: friedAt.version })).isSet) return;
   const until = now + s.restMin * 60_000;
   await $.store.set("restUntil", until);
+  void logRest($, "start", now);
   await append($, "rests", newerThan(weekStart(now) - 1), now);
   await alert($, `Rest until ${clockTime(until)}. Streak ${formatMinutes(s.streakMin)}, ${s.level} ${s.index}. Press Enter now to send when it ends.`);
 };
@@ -300,6 +301,9 @@ const run = async ($: EngineInterface, args: string[]) => {
   // cogload is a `#!/usr/bin/env bun` script, and a script-installed bun sits beside it.
   return spawn($, [`${bin}/cogload`, ...args], { PATH: path ? `${bin}:${path}` : bin });
 };
+
+// Not awaited: a slow or missing cogload never holds up a rest or a prompt.
+const logRest = ($: EngineInterface, event: "start" | "lift", at: number) => run($, ["rest", event, "--at", new Date(at).toISOString()]);
 
 const take = async ($: EngineInterface, s: Status) => {
   await startRestIfDue($, s);
@@ -461,6 +465,7 @@ export const register: Register = (on, options) => {
     if (skip !== null) await update($, queued, () => false);
     if (!isEmpty && reason.split(/\s+/).length >= 3) {
       await $.store.delete("restUntil");
+      void logRest($, "lift", now);
       await append($, "overrides", (list: Override[]) => list.filter((o) => o.at >= weekStart(now)), { at: now, reason });
       const text = lines
         .slice(first ? 1 : 0, last ? -1 : undefined)
