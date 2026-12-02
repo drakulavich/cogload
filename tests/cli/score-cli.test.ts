@@ -115,3 +115,16 @@ test("the index rounds the unrounded sum, not the parts as shown", async () => {
   const score = (await cogloadDays([transcript(lines)], W))[0]!.buckets[13]!.score;
   expect(score).toMatchObject({ index: 1, parts: { pace: 0.8, reading: 0.7 } });
 });
+
+test("an exact half-point sum rounds up", async () => {
+  const s = sid(1);
+  // Two prompts at once: pace 15*(2/20) = 1.5, index 2.
+  const score = (await cogloadDays([transcript([prompt(at("13:00"), s), prompt(at("13:00"), s)])], W))[0]!.buckets[13]!.score;
+  expect(score).toMatchObject({ index: 2, parts: { pace: 1.5 } });
+});
+
+test("top compares the fractions before they are rounded", async () => {
+  // One reply of 4 output tokens and nothing else: reading is 4/80000 of its weight and shows as 0, yet is the top part.
+  const score = (await cogloadDays([transcript([assistantText(at("13:00"), sid(1), 4, nextRequestId())])], W))[0]!.buckets[13]!.score;
+  expect(score).toMatchObject({ index: 0, parts: { reading: 0 }, top: "reading" });
+});
