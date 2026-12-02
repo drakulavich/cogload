@@ -55,7 +55,9 @@ today, without a toast.
 Wrap-up toast, once per wrap-up: a typed prompt in the wrap-up raises it when
 `offWarnedAt` is missing or earlier than this wrap-up's start (today's
 `activeUntil`), and sets `offWarnedAt` to now. Every session shares the key, so
-one toast covers them all. It is also how a person learns the defaults are on
+one toast covers them all, except that prompts typed in two sessions within the
+same few milliseconds can both raise it, as the active-sessions warning already
+allows. It is also how a person learns the defaults are on
 after the update:
 
 ```
@@ -86,10 +88,13 @@ reading in the last sixty minutes, as today.
 The skip line is the one the rest takes, and the skip handling in
 `prompt.submit`, which today runs only while a rest does, runs in off hours
 too: first or last line, `skip:` or
-`override:`, a reason of three words or more, five a calendar week, the same
-`overrides` list, the same refusals (`SHORT`, `EMPTY`). In off hours it sets
-`offLiftedUntil` to now plus 60 minutes. If a rest also runs, the one skip
-lifts both and is counted once. A skip line sent alone goes to Claude with the
+`override:`, a reason of three words or more, the same refusals (`SHORT`,
+`EMPTY`). In off hours it sets `offLiftedUntil` to now plus 60 minutes and
+adds `{ at, reason }` to a new key, `offSkips`, not to `overrides`: `/cogload`
+counts every `overrides` entry after a rest as a skipped rest, and a session on
+the old code reads that list too. The week's five count both lists together.
+If a rest also runs, the one skip lifts both, goes to `overrides` only, and is
+counted once. A skip line sent alone goes to Claude with the
 `LIFTED` note, as today.
 
 When the lift ends and it is still off hours, the next typed prompt is held
@@ -116,7 +121,8 @@ and sets the 60-minute lift, counted once.
 | `settings.json`, `pluginConfigs["cognitive-load"].options` | `activeFrom`, `activeUntil`, only when the person changes them | two strings of up to 5 characters |
 | plugin store, new key `offLiftedUntil` | when the current lift ends, ms | one number |
 | plugin store, new key `offWarnedAt` | when the wrap-up toast last showed, ms | one number |
-| plugin store, `overrides` | one more `{ at, reason }` per skip | as today |
+| plugin store, new key `offSkips` | `{ at, reason }` per off-hours skip, this week's only | as `overrides` |
+| plugin store, `overrides` | rest skips only | as today |
 
 The new keys never change type (CLAUDE.md, store keys). A session started
 before the update runs the old code and neither reads nor writes them; it does
@@ -141,7 +147,7 @@ skip line sent alone after it brings back only what a rest held.
 
 `claude plugin test plugin`, `plugin/tests/register.test.ts`, with the test
 runner's `userConfig` values (left out, the manifest's defaults) and `$.clock`.
-Cases 1 to 10, 12 and 13 fail on main; 11 passes there and fails if the code ignores
+Cases 1 to 10 and 12 to 14 fail on main; 11 passes there and fails if the code ignores
 `off` or the order of the two times:
 
 1. No `userConfig` given, 12:00: a typed prompt goes, no wrap-up toast, the
@@ -166,19 +172,28 @@ Cases 1 to 10, 12 and 13 fail on main; 11 passes there and fails if the code ign
     a second session at 18:10 shows none.
 13. A skip at 08:30 lifts until 09:30; at 09:30 a typed prompt goes, as the
     active hours have begun.
+14. One rest, then two off-hours skips: `/cogload` reads `1 rest taken`, `2
+    skipped` and `2 skips left`.
 
 ## Definition of Done
 
 Run on main at `ec76d53`:
 
-| Command | Today | After |
+```
+1. jq -c '.userConfig // {} | map_values(.default)' plugin/.claude-plugin/plugin.json
+2. jq -c '.userConfig // {} | map_values(.options | length)' plugin/.claude-plugin/plugin.json
+3. claude plugin validate plugin
+4. claude plugin test plugin
+5. bun run check
+```
+
+| # | Today | After |
 |---|---|---|
-| `jq -c '.userConfig // {} \| map_values(.default)' plugin/.claude-plugin/plugin.json` | `{}` | `{"activeFrom":"09:00","activeUntil":"18:00"}` |
-| `jq -c '.userConfig // {} \| map_values(.options \| length)' plugin/.claude-plugin/plugin.json` | `{}` | `{"activeFrom":49,"activeUntil":49}` |
-| `git grep -c -E 'offLiftedUntil\|offWarnedAt' -- plugin/hooks/register.ts` | no match | 2 or more |
-| `claude plugin validate plugin` | passes | passes |
-| `claude plugin test plugin` | 216 pass, 0 fail | passes, with cases 1 to 13 |
-| `bun run check` | fails here only on formatting 8 gitignored `.playwright-mcp` files; CI passes | passes in CI |
+| 1 | `{}` | `{"activeFrom":"09:00","activeUntil":"18:00"}` |
+| 2 | `{}` | `{"activeFrom":49,"activeUntil":49}` |
+| 3 | passes | passes |
+| 4 | 216 pass, 0 fail | passes, with cases 1 to 14 |
+| 5 | fails here only on formatting 8 gitignored `.playwright-mcp` files; CI passes | passes in CI |
 
 - In an interactive `claude --plugin-dir plugin`, `/config` offers the 49
   values for each field. With `activeUntil` set to the last half hour before
@@ -186,7 +201,7 @@ Run on main at `ec76d53`:
   back, the next one is held; with `off`, it goes.
 - README, `plugin/README.md`, `docs/reference.md` and `PRIVACY.md` describe the
   defaults, the wrap-up, the hold, the 60-minute lift, how to turn it off, and
-  the two store keys.
+  the three store keys.
 
 ## Decided
 
