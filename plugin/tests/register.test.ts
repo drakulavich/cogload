@@ -293,20 +293,26 @@ describe("reading", () => {
 });
 
 describe("band", () => {
-  test("leaves out a zero streak", async ($, on) => {
-    engine(on, [{ stdout: line({ streakMin: 0 }) }]);
+  test("leaves out a zero total", async ($, on) => {
+    engine(on, [{ stdout: line({ streakMin: 0, activeMin: 0 }) }]);
     await start($);
     expect(await band($)).toBe("● Heating");
   });
 
-  for (const [streakMin, shown] of [
+  test("shows today's total, not the streak, with no streak running", async ($, on) => {
+    engine(on, [{ stdout: line({ streakMin: 0, activeMin: 375 }) }]);
+    await start($);
+    expect(await band($)).toBe("● Heating · 6h15 today");
+  });
+
+  for (const [activeMin, shown] of [
     [160, "2h40"],
     [5, "5m"],
   ] as const) {
-    test(`formats ${streakMin} minutes once the rest is spent`, async ($, on) => {
-      engine(on, [{ stdout: line({ streakMin }) }], [], [], { spent: restAtOf(streakMin) });
+    test(`formats ${activeMin} minutes today once the rest is spent`, async ($, on) => {
+      engine(on, [{ stdout: line({ streakMin: 37, activeMin }) }], [], [], { spent: restAtOf(37) });
       await start($);
-      expect(await band($)).toBe(`● Heating · streak ${shown}`);
+      expect(await band($)).toBe(`● Heating · ${shown} today`);
     });
   }
 
@@ -361,7 +367,7 @@ describe("band", () => {
     test(`a band while Calm (${surface})`, async ($, on) => {
       engine(on, [{ stdout: line({ level: "Calm", index: 20, streakMin: 0 }) }]);
       await start($);
-      expect(await band($, {}, surface)).toBe("● Calm");
+      expect(await band($, {}, surface)).toBe("● Calm · 6h15 today");
     });
   }
 
@@ -671,7 +677,7 @@ describe("rest at", () => {
       text: "override: prod is down, fixing it",
       context: [LIFTED],
     });
-    expect(await band($)).toBe("● Heating · streak 40m");
+    expect(await band($)).toBe("● Heating · 6h15 today");
   });
 
   test("shows at 45 columns; a spent streak there is the level alone", async ($, on) => {
@@ -695,7 +701,7 @@ describe("rest at", () => {
   test("none for a streak that already held", async ($, on) => {
     engine(on, [{ stdout: line({ streakMin: 37 }) }], [], [], { spent: restAtOf(37) });
     await start($);
-    expect(await band($)).toBe("● Heating · streak 37m");
+    expect(await band($)).toBe("● Heating · 6h15 today");
   });
 
   test("a restAt five minutes off the spent one is another streak", async ($, on) => {
@@ -725,7 +731,7 @@ describe("override", () => {
     await start($);
     expect(await typed($, "override: prod is down\nfix the hotfix")).toEqual({ text: "fix the hotfix" });
     expect(await typed($, "next")).toEqual({ text: "next" });
-    expect(await band($)).toBe("● Heating · streak 40m");
+    expect(await band($)).toBe("● Heating · 6h15 today");
   });
 
   for (const prompt of ["override: ok\nfix it", "override:", "override: prod down", "fix it\noverride: no"]) {
@@ -1801,9 +1807,9 @@ describe("active sessions", () => {
   });
 
   for (const [name, activeSessions, columns, store, shown] of [
-    ["six at 50 columns", 6, 50, SPENT, "● Heating · 6 sessions · streak 20m"],
+    ["six at 50 columns", 6, 50, SPENT, "● Heating · 6 sessions · 6h15 today"],
     ["six at 49 columns", 6, 49, SPENT, "● Heating"],
-    ["three", 3, 50, SPENT, "● Heating · streak 20m"],
+    ["three", 3, 50, SPENT, "● Heating · 6h15 today"],
     ["six during a rest", 6, 50, { restUntil: NOW + 5 * 60_000 }, `● Heating · rest until ${hhmm(NOW + 5 * 60_000)} (5 min) · 5 skips left`],
   ] as const) {
     test(`the band with ${name}`, async ($, on) => {
@@ -1816,7 +1822,7 @@ describe("active sessions", () => {
   test("a reading six minutes old shows no count", async ($, on) => {
     setup(on, [at(6, { asOf: iso(NOW - 6 * 60_000), streakMin: 0, restAt: null })]);
     await start($);
-    expect(await band($)).toBe("● Heating");
+    expect(await band($)).toBe("● Heating · 6h15 today");
   });
 
   for (const [single, expected] of [
