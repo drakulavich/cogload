@@ -13,14 +13,18 @@ who overrun often or daily report a midpoint-or-greater sleep change, 23% of
 those who rarely do (Spearman ρ 0.41). Among 1–2 agent users the gap holds, 57%
 against 21%. cogload scores late hours after the fact; the plugin knows nothing
 of the person's day, so nothing stands between them and one more prompt at
-22:00. The owner asked for active hours with a start and an end, 09:00 to 18:00
-unless the person sets their own, a warning when the end comes, and then a hold.
+22:00. The owner asked for active hours with a start and an end, a warning when the
+end comes, and then a hold. They are off until the person picks them: on the
+owner's own transcripts since September, a 09:00–18:00 default would have
+needed more than five skips in most weeks, so switching it on for everyone at
+the update would hold most evenings.
 
 After this change:
 
 1. The plugin declares two `userConfig` string fields, `activeFrom` and
    `activeUntil`, each picked in `/config` from `off` and the local times
-   `00:00`, `00:30`, … `23:30`, with defaults `09:00` and `18:00`. A change
+   `00:00`, `00:30`, … `23:30`, both `off` by default; the list names `09:00`
+   and `18:00` as the suggested start and end in its description. A change
    reloads the plugin, so `register(on, options)` gets the new values (types
    of Claude Code 2.1.334, `Register`).
 2. For 30 minutes after `activeUntil` (the wrap-up), a typed prompt goes as
@@ -36,7 +40,7 @@ Inside is `from <= t < until`, `t` the local clock time of `$.clock.now()`, to
 the minute. The list is the manifest's `options`, so Claude Code refuses any
 other value before the plugin loads (Claude Code 2.1.271 or later).
 
-| Clock, with the defaults 09:00–18:00 | State | A typed prompt |
+| Clock, with 09:00–18:00 | State | A typed prompt |
 |---|---|---|
 | 09:00–17:59 | active | goes |
 | 18:00–18:29 | wrap-up | goes; the first one in this wrap-up raises the toast |
@@ -57,8 +61,7 @@ Wrap-up toast, once per wrap-up: a typed prompt in the wrap-up raises it when
 `activeUntil`), and sets `offWarnedAt` to now. Every session shares the key, so
 one toast covers them all, except that prompts typed in two sessions within the
 same few milliseconds can both raise it, as the active-sessions warning already
-allows. It is also how a person learns the defaults are on
-after the update:
+allows:
 
 ```
 Active hours ended at 18:00. Wrap up: from 18:30 prompts wait until 09:00. Change them in /config.
@@ -90,12 +93,14 @@ a reason of three words or more, refused with `SHORT` when shorter. The skip
 handling in `prompt.submit`, which today runs only while a rest does, also runs
 in off hours with no rest running. There the skip is the off hours' own:
 
-- It sets `offLiftedUntil` to now plus 60 minutes and adds `{ at, reason }` to a
+- It sets `offLiftedUntil` as below and adds `{ at, reason }` to a
   new key, `offSkips`. It never touches `overrides`, so the rest's five, the
   `/cogload` week line and every session still on the old code see exactly
   what they see today.
 - The off hours have their own five a calendar week, from Monday 00:00 local
-  time. With five spent the skip lifts nothing and the prompt comes back with
+  time. Two sessions taking the last skip in the same few milliseconds can
+  both pass, as `overrides` allows today; compare-and-set for both lists is
+  [#278](https://github.com/drakulavich/cogload/issues/278). With five spent the skip lifts nothing and the prompt comes back with
   `No off-hours skips left until Monday: 5 this week. Your prompt is back in the box.`
 - Sent alone, the line goes to Claude with its own note:
   `The person just lifted their off hours for an hour with this skip line, and nothing else was sent. Reply with one short line saying active hours are lifted until <HH:MM>.`
@@ -157,12 +162,13 @@ skip line sent alone after it brings back only what a rest held.
 
 `claude plugin test plugin`, `plugin/tests/register.test.ts`, with the test
 runner's `userConfig` values (left out, the manifest's defaults) and `$.clock`.
-Cases 1 to 10 and 12 to 14 fail on main; 11 passes there and fails if the code ignores
+Cases 2 to 14 set 09:00–18:00 unless they say otherwise. Cases 1 to 10 and 12
+to 14 fail on main; 11 passes there and fails if the code ignores
 `off` or the order of the two times:
 
-1. No `userConfig` given, 12:00: a typed prompt goes, no wrap-up toast, the
-   band has no off-hours part; at 18:40 the same prompt is held. This pins the
-   defaults.
+1. Set to 09:00–18:00, 12:00: a typed prompt goes, no wrap-up toast, the
+   band has no off-hours part; at 18:40 the same prompt is held. With no
+   `userConfig` given, the 18:40 prompt goes: this pins the default `off`.
 2. 18:00: the first typed prompt goes and raises the wrap-up toast; a second at
    18:10 raises none.
 3. 18:15: the band reads `wrap up, prompts wait from 18:30`.
@@ -202,7 +208,7 @@ Run on main at `ec76d53`:
 
 | # | Today | After |
 |---|---|---|
-| 1 | `{}` | `{"activeFrom":"09:00","activeUntil":"18:00"}` |
+| 1 | `{}` | `{"activeFrom":"off","activeUntil":"off"}` |
 | 2 | `{}` | `{"activeFrom":49,"activeUntil":49}` |
 | 3 | passes | passes |
 | 4 | 216 pass, 0 fail | passes, with cases 1 to 14 |
@@ -213,7 +219,7 @@ Run on main at `ec76d53`:
   now, a typed prompt raises the wrap-up toast; with it set an hour further
   back, the next one is held; with `off`, it goes.
 - README, `plugin/README.md`, `docs/reference.md` and `PRIVACY.md` describe the
-  defaults, the wrap-up, the hold, the 60-minute lift, how to turn it off, and
+  default `off` and how to pick hours, the wrap-up, the hold, the 60-minute lift, how to turn it off, and
   the three store keys.
 
 ## Decided
