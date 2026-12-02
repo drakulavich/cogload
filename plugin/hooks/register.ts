@@ -463,7 +463,7 @@ export const register: Register = (on) => {
       parts.push(`rest until ${clockTime(until)} (${Math.ceil((until - now) / 60_000)} min)`);
       if (e.props.bodyColumns >= NARROW) parts.push(skipsLeft((await skipsThisWeek($, now)).length));
     } else if (isAhead && s.restAt !== null) parts.push(`rest at ${clockTime(Date.parse(s.restAt))}`);
-    else if (e.props.bodyColumns >= NARROW && s.streakMin > 0) parts.push(`streak ${formatMinutes(s.streakMin)}`);
+    else if (e.props.bodyColumns >= NARROW && s.activeMin > 0) parts.push(`${formatMinutes(s.activeMin)} today`);
     const { Box, Text } = $.ui.resolve(e);
     const head = Text({ color: COLOR[s.level], children: `● ${s.level}` });
     const own = parts.length === 0 ? head : Box({ children: [head, Text({ dimColor: true, children: parts.map((p) => ` · ${p}`).join("") })] });
