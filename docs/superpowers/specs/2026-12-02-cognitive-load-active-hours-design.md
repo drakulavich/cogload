@@ -116,7 +116,8 @@ main except the default half of 1, which fails if the default is not `off`:
    off period starts at 20:30, after the toast, so the toast shows again. With
    the end moved to 19:00 instead, the period starts at 19:00, before the
    toast, so none shows.
-8. `18:00`/`18:00`: no toast and no off-hours part at any hour.
+8. At 20:00, `18:00`/`18:00`: no toast and no off-hours part; `18:00`/`19:00` at
+   the same time: the toast and `off hours since 19:00`.
 
 ## Definition of Done
 
@@ -139,8 +140,8 @@ Run on main at `ec76d53`:
 | 5 | fails here only on formatting 8 gitignored `.playwright-mcp` files; CI passes | passes in CI |
 
 - In an interactive `claude --plugin-dir plugin`, `/config` offers the 49
-  values for each field. With `activeUntil` set to the last half hour before
-  now, a typed prompt raises the toast and the band reads `off hours since`;
+  values for each field. With `activeFrom` set to `00:00` and `activeUntil` to
+  the last half hour before now, a typed prompt raises the toast and the band reads `off hours since`;
   with `off`, neither shows.
 - README, `plugin/README.md`, `docs/reference.md` and `PRIVACY.md` describe the
   two fields and their default `off`, the toast, the band part and the store
