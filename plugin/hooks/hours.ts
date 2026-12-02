@@ -23,7 +23,18 @@ export const offSince = (hours: Hours, now: number): number | null => {
   const t = d.getHours() * 60 + d.getMinutes();
   const { from, until } = hours;
   if (from < until ? t >= from && t < until : t >= from || t < until) return null;
-  d.setHours(Math.floor(until / 60), until % 60, 0, 0);
-  if (d.getTime() > now) d.setDate(d.getDate() - 1);
-  return d.getTime();
+  const today = reached(now, until);
+  if (today <= now) return today;
+  d.setDate(d.getDate() - 1);
+  return reached(d.getTime(), until);
+};
+
+// When the local clock first reads `minutes` or later on the day of `day`: a time a DST jump skips is reached at the jump.
+const reached = (day: number, minutes: number): number => {
+  const d = new Date(day);
+  d.setHours(Math.floor(minutes / 60), minutes % 60, 0, 0);
+  let at = d.getTime();
+  const local = (ms: number) => new Date(ms).getHours() * 60 + new Date(ms).getMinutes();
+  while (new Date(at - 60_000).getDate() === d.getDate() && local(at - 60_000) >= minutes) at -= 60_000;
+  return at;
 };
