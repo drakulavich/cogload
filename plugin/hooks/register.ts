@@ -178,9 +178,11 @@ const skipsLeft = (spent: number): string => {
   return n === 0 ? "no skips left" : `${plural(n, "skip")} left`;
 };
 
+const newerThan = (since: number) => (list: number[]) => list.filter((at) => at > since);
+
 const timesSince = async ($: EngineInterface, key: "rests" | "queueSends", since: number): Promise<number[]> => {
   const list = await $.store.get(key);
-  return Array.isArray(list) ? (list as number[]).filter((at) => at > since) : [];
+  return Array.isArray(list) ? newerThan(since)(list as number[]) : [];
 };
 
 const restsSince = ($: EngineInterface, since: number) => timesSince($, "rests", since);
@@ -193,8 +195,6 @@ const append = async <T>($: EngineInterface, key: "overrides" | "rests" | "queue
     if ((await $.store.set(key, [...list, item], { ifVersion: version })).isSet) return;
   }
 };
-
-const after = (since: number) => (list: number[]) => list.filter((at) => at > since);
 
 // The counts when four or more sessions are active in a reading that is not stale.
 const overOf = (s: Status, now: number): { active: number; single: number } | null => {
@@ -241,7 +241,7 @@ const startRestIfDue = async ($: EngineInterface, s: Status) => {
   if (!(await $.store.set("spent", s.restAt, { ifVersion: spent.version })).isSet) return;
   const until = now + s.restMin * 60_000;
   await $.store.set("restUntil", until);
-  await append($, "rests", after(now - WEEK_MS), now);
+  await append($, "rests", newerThan(now - WEEK_MS), now);
   if (isFried) await $.store.set("friedAt", now);
   await toast($, `Rest until ${clockTime(until)}. Streak ${formatMinutes(s.streakMin)}, ${s.level} ${s.index}. Press Enter now to send when it ends.`);
 };
@@ -365,7 +365,7 @@ const sendQueued = async ($: EngineInterface) => {
     return;
   }
   const now = await $.clock.now();
-  await append($, "queueSends", after(now - WEEK_MS), now);
+  await append($, "queueSends", newerThan(now - WEEK_MS), now);
   $.clock.after(0, () => void $.prompt.fill({ text: "", mode: "replace" }));
 };
 
