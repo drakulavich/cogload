@@ -415,6 +415,7 @@ const PHRASES = [
   "Roll your shoulders, unclench your jaw.",
   "Close your eyes for a minute.",
   "Breathe out slower than you breathe in.",
+  "Step outside for a minute.",
   "The code will wait.",
 ];
 const DROP = (until: number, { n = 0 }: { n?: number } = {}) => ({
@@ -516,7 +517,7 @@ describe("rest", () => {
     });
   });
 
-  test("the ninth held prompt starts the phrases over", async ($, on) => {
+  test("the tenth held prompt starts the phrases over", async ($, on) => {
     engine(on, [{ stdout: line({ streakMin: 40 }) }]);
     await start($);
     for (const n of PHRASES.keys()) expect(await typed($, "next")).toEqual(DROP(NOW + REST_MS, { n }));

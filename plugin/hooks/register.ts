@@ -31,6 +31,7 @@ const PHRASES = [
   "Roll your shoulders, unclench your jaw.",
   "Close your eyes for a minute.",
   "Breathe out slower than you breathe in.",
+  "Step outside for a minute.",
   "The code will wait.",
 ];
 const SHORT = "A skip needs a reason of three words or more.";
