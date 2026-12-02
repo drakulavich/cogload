@@ -36,8 +36,10 @@ After this change:
 
 ## Times
 
-Inside is `from <= t < until`, `t` the local clock time of `$.clock.now()`, to
-the minute. The list is the manifest's `options`, so Claude Code refuses any
+Inside is `from <= t < until` when `from < until`, and `t >= from || t < until`
+when `from > until`, a window across midnight such as `22:00`–`06:00`. `t` is
+the local clock time of `$.clock.now()`, to the minute, and every comparison
+below is on the 24-hour clock modulo midnight. The list is the manifest's `options`, so Claude Code refuses any
 other value before the plugin loads (Claude Code 2.1.271 or later).
 
 | Clock, with 09:00–18:00 | State | A typed prompt |
@@ -46,13 +48,14 @@ other value before the plugin loads (Claude Code 2.1.271 or later).
 | 18:00–18:29 | wrap-up | goes; the first one in this wrap-up raises the toast |
 | 18:30–08:59 | off | held, unless lifted |
 
-The wrap-up is the 30 minutes after `activeUntil`. Since the start is earlier
-than the end, the latest wrap-up, 23:30 to 00:00, never reaches the next start.
-Before `activeFrom` there is no wrap-up: the morning is off until the start.
+The wrap-up is the 30 minutes after `activeUntil`, and ends at `activeFrom` if
+that comes sooner (an off period of 30 minutes or less has no hold). With
+`22:00`–`06:00`, the wrap-up is 06:00–06:29 and the hold 06:30–21:59. Before
+`activeFrom` there is no wrap-up: the time until the start is off.
 
-`off` in either field turns the feature off; so does a start that is not
-earlier than the end (`18:00` and `09:00`). Both leave the plugin as it is
-today, without a toast.
+`off` in either field turns the feature off without a word. A start equal to the
+end also turns it off, and shows one toast per load that does not echo the
+values: `Active hours need a start and an end that differ.`
 
 ## What the person sees
 
@@ -149,7 +152,6 @@ skip line sent alone after it brings back only what a rest held.
 ## Not in scope
 
 - Days of the week and weekends: one window for every day.
-- Hours that cross midnight (`22:00`–`06:00`): a start not earlier than the end turns the feature off.
 - Sending a held off-hours prompt at `activeFrom`: it waits in the box.
 - A system notification (`$.ui.notify`) for the wrap-up while the terminal is
   in the background.
@@ -162,9 +164,8 @@ skip line sent alone after it brings back only what a rest held.
 
 `claude plugin test plugin`, `plugin/tests/register.test.ts`, with the test
 runner's `userConfig` values (left out, the manifest's defaults) and `$.clock`.
-Cases 2 to 14 set 09:00–18:00 unless they say otherwise. Cases 1 to 10 and 12
-to 14 fail on main; 11 passes there and fails if the code ignores
-`off` or the order of the two times:
+Cases 2 to 14 set 09:00–18:00 unless they say otherwise. Every case fails on
+main; the `off` half of 11 passes there and fails if the code ignores `off`:
 
 1. Set to 09:00–18:00, 12:00: a typed prompt goes, no wrap-up toast, the
    band has no off-hours part; at 18:40 the same prompt is held. With no
@@ -174,7 +175,9 @@ to 14 fail on main; 11 passes there and fails if the code ignores
 3. 18:15: the band reads `wrap up, prompts wait from 18:30`.
 4. 18:30: a typed prompt is dropped with the held text and `5 off-hours skips left`.
 5. 08:59 next day: held; 09:00: goes.
-6. Set to 10:00–17:30: 17:45 is in the wrap-up, 18:00 is held.
+6. Set to 10:00–17:30: 17:45 is in the wrap-up, 18:00 is held. Set to
+   22:00–06:00: 23:00 and 05:59 go, 06:15 is in the wrap-up, 06:30 and 12:00
+   are held, 22:00 goes.
 7. 20:00: `skip: finishing the release notes` sends the prompt, adds an
    `offSkips` entry and none to `overrides`, and the band reads
    `off hours, lifted until 21:00`; 21:00 holds again. Sent alone, the line goes
@@ -184,8 +187,8 @@ to 14 fail on main; 11 passes there and fails if the code ignores
 9. A rest running at 20:00: a typed prompt is queued as today; a skip lifts the
    rest, adds to `overrides`, and the next prompt after it is held.
 10. A `bridge` prompt at 20:00 goes with the off-hours note.
-11. `activeUntil` set to `off`, and `18:00`/`09:00`: at 20:00 every prompt goes
-    and no toast shows.
+11. `activeUntil` set to `off`: at 20:00 every prompt goes and no toast shows.
+    `18:00`/`18:00`: every prompt goes, one toast per load with no time in it.
 12. `offWarnedAt` at 18:05 yesterday: today at 18:00 the toast shows again;
     a second session at 18:10 shows none.
 13. A skip at 08:30 sets `offLiftedUntil` to 09:00, not 09:30, and the band
