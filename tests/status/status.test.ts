@@ -43,13 +43,11 @@ describe("status: today's load in fourteen fields", () => {
       singleActionSessions: 0,
     });
     // The window (13:25, 14:25] holds the tail of the busy hour and the quiet
-    // exchange, a quarter of it after a 15-minute break: less than the peak,
-    // more than the quiet hour's own bucket.
-    expect(s.peak).toBe(day.buckets[13]!.score!.index);
-    expect(s.index!).toBeGreaterThan(day.buckets[14]!.score!.index);
-    // 15 minutes since the 14:10 prompt, so the streak is over, while the busy
-    // hour's own bucket still holds its run.
-    expect(day.buckets[13]!.streakMin).toBeGreaterThan(0);
+    // exchange, a quarter of it after a 15-minute break: below the busy hour's 39,
+    // above the quiet hour's own bucket. 15 minutes after the 14:10 prompt the
+    // streak is over, while the busy hour's bucket still holds its run.
+    const [busiest, current] = [day.buckets[13]!, day.buckets[14]!];
+    expect([busiest.score!.index, busiest.streakMin, current.score!.index, current.streakMin, day.mean]).toEqual([39, 44, 1, 0, 20]);
   });
   test("an hour with no activity yet is null for index and level, the day's numbers stay", async () => {
     const { s } = await statusAt([t], "2026-09-14T16:05:00.000Z");
@@ -227,7 +225,7 @@ describe("status: when the running streak is due a rest", () => {
     expect([s.streakMin, s.restAt, s.restMin]).toEqual([25, "2026-09-14T10:40:00.000Z", 10]);
   });
 
-  test("11 minutes away, restAt is null", async () => {
+  test("11 minutes after the last action the streak is over and restAt is null", async () => {
     const { s } = await statusAt([run(25)], "2026-09-14T10:36:00.000Z");
     expect([s.streakMin, s.restAt, s.restMin]).toEqual([0, null, 10]);
   });
