@@ -178,12 +178,23 @@ const skipsLeft = (spent: number): string => {
   return n === 0 ? "no skips left" : `${plural(n, "skip")} left`;
 };
 
+const newerThan = (since: number) => (list: number[]) => list.filter((at) => at > since);
+
 const timesSince = async ($: EngineInterface, key: "rests" | "queueSends", since: number): Promise<number[]> => {
   const list = await $.store.get(key);
-  return Array.isArray(list) ? (list as number[]).filter((at) => at > since) : [];
+  return Array.isArray(list) ? newerThan(since)(list as number[]) : [];
 };
 
 const restsSince = ($: EngineInterface, since: number) => timesSince($, "rests", since);
+
+// Sessions share the store: the write lands only while the list is as read, else it reads again.
+const append = async <T>($: EngineInterface, key: "overrides" | "rests" | "queueSends", keep: (list: T[]) => T[], item: T) => {
+  for (;;) {
+    const { value, version } = await $.store.get(key, { isVersioned: true });
+    const list = Array.isArray(value) ? keep(value as T[]) : [];
+    if ((await $.store.set(key, [...list, item], { ifVersion: version })).isSet) return;
+  }
+};
 
 // The counts when four or more sessions are active in a reading that is not stale.
 const overOf = (s: Status, now: number): { active: number; single: number } | null => {
@@ -192,22 +203,21 @@ const overOf = (s: Status, now: number): { active: number; single: number } | nu
   return { active, single };
 };
 
-const isArmed = async ($: EngineInterface, active: number, now: number): Promise<boolean> => {
-  const toastAt = await $.store.get("overToastAt");
-  return typeof toastAt !== "number" || now - toastAt >= (active >= 5 ? REPEAT_MS : HOUR_MS);
-};
+const isArmed = (toastAt: unknown, active: number, now: number): boolean => typeof toastAt !== "number" || now - toastAt >= (active >= 5 ? REPEAT_MS : HOUR_MS);
 
 const warnIfOver = async ($: EngineInterface, s: Status) => {
   const now = await $.clock.now();
   const over = overOf(s, now);
-  if (over === null || !(await isArmed($, over.active, now))) return;
+  if (over === null) return;
+  const toastAt = await $.store.get("overToastAt", { isVersioned: true });
+  if (!isArmed(toastAt.value, over.active, now)) return;
   let promptAt = 0;
   await update($, pending, (at) => {
     promptAt = at;
     return 0;
   });
   if (now - promptAt > PENDING_MS) return;
-  await $.store.set("overToastAt", now);
+  if (!(await $.store.set("overToastAt", now, { ifVersion: toastAt.version })).isSet) return;
   await toast($, WARNING(over.active, over.single));
 };
 
@@ -222,16 +232,17 @@ const isSpent = async ($: EngineInterface, s: Status): Promise<boolean> => {
 const startRestIfDue = async ($: EngineInterface, s: Status) => {
   const now = await $.clock.now();
   const isFried = s.level === "Fried";
-  const friedAt = await $.store.get("friedAt");
-  const isFriedDue = isFried && (typeof friedAt !== "number" || now - friedAt >= HOUR_MS);
+  const friedAt = isFried ? await $.store.get("friedAt", { isVersioned: true }) : null;
+  const isFriedDue = friedAt !== null && (typeof friedAt.value !== "number" || now - friedAt.value >= HOUR_MS);
   const isStreakDue = s.restAt !== null && Date.parse(s.asOf) >= Date.parse(s.restAt);
   if (!isStreakDue && !isFriedDue) return;
+  const spent = await $.store.get("spent", { isVersioned: true });
   if (await isSpent($, s)) return;
+  if (!(await $.store.set("spent", s.restAt, { ifVersion: spent.version })).isSet) return;
+  if (friedAt !== null && !(await $.store.set("friedAt", now, { ifVersion: friedAt.version })).isSet) return;
   const until = now + s.restMin * 60_000;
   await $.store.set("restUntil", until);
-  await $.store.set("rests", [...(await restsSince($, now - WEEK_MS)), now]);
-  await $.store.set("spent", s.restAt);
-  if (isFried) await $.store.set("friedAt", now);
+  await append($, "rests", newerThan(now - WEEK_MS), now);
   await toast($, `Rest until ${clockTime(until)}. Streak ${formatMinutes(s.streakMin)}, ${s.level} ${s.index}. Press Enter now to send when it ends.`);
 };
 
@@ -239,16 +250,14 @@ const warnIfOffHours = async ($: EngineInterface, hours: Hours) => {
   const now = await $.clock.now();
   const since = offSince(hours, now);
   if (since === null || hours === null) return;
-  const warnedAt = await $.store.get("offWarnedAt");
-  if (typeof warnedAt === "number" && warnedAt >= since) return;
-  await $.store.set("offWarnedAt", now);
+  const warnedAt = await $.store.get("offWarnedAt", { isVersioned: true });
+  if (typeof warnedAt.value === "number" && warnedAt.value >= since) return;
+  if (!(await $.store.set("offWarnedAt", now, { ifVersion: warnedAt.version })).isSet) return;
   await toast($, OFF_HOURS(hours.end));
 };
 
 const toastOnce = async ($: EngineInterface, key: string, text: string) => {
-  if ((await $.store.get(key)) === true) return;
-  await $.store.set(key, true);
-  await toast($, text);
+  if ((await $.store.set(key, true, { ifVersion: 0 })).isSet) await toast($, text);
 };
 
 const RUN_TIMEOUT_MS = 10_000;
@@ -332,7 +341,7 @@ const readAfterPrompt = async ($: EngineInterface) => {
 const markPrompt = async ($: EngineInterface) => {
   const now = await $.clock.now();
   await update($, pending, () => now);
-  if (await isArmed($, 5, now)) $.clock.after(READ_AFTER_MS, () => void readAfterPrompt($).catch(() => {}));
+  if (isArmed(await $.store.get("overToastAt"), 5, now)) $.clock.after(READ_AFTER_MS, () => void readAfterPrompt($).catch(() => {}));
 };
 
 const sendQueued = async ($: EngineInterface) => {
@@ -356,7 +365,7 @@ const sendQueued = async ($: EngineInterface) => {
     return;
   }
   const now = await $.clock.now();
-  await $.store.set("queueSends", [...(await timesSince($, "queueSends", now - WEEK_MS)), now]);
+  await append($, "queueSends", newerThan(now - WEEK_MS), now);
   $.clock.after(0, () => void $.prompt.fill({ text: "", mode: "replace" }));
 };
 
@@ -448,7 +457,7 @@ export const register: Register = (on, options) => {
     if (skip !== null) await update($, queued, () => false);
     if (!isEmpty && reason.split(/\s+/).length >= 3) {
       await $.store.delete("restUntil");
-      await $.store.set("overrides", [...skips, { at: now, reason }]);
+      await append($, "overrides", (list: Override[]) => list.filter((o) => o.at >= weekStart(now)), { at: now, reason });
       const text = lines
         .slice(first ? 1 : 0, last ? -1 : undefined)
         .join("\n")
