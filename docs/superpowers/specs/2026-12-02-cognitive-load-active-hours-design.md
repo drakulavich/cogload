@@ -33,10 +33,44 @@ With either field empty, the plugin behaves as it does today.
 
 ## Times
 
-`activeFrom` and `activeUntil` match `^([01]\d|2[0-3]):[0-5]\d$`. Inside is
-`from <= t < until` when `from < until`, and `t >= from || t < until` when
-`from > until` (a night shift, `22:00`–`06:00`). `t` is the local clock time of
-`$.clock.now()`, to the minute.
+`activeFrom` and `activeUntil` match `^([01]\d|2[0-3]):[0-5]\d# Spec: active hours, a warning and then a hold outside them
+
+Issue: [#274](https://github.com/drakulavich/cogload/issues/274). Extends
+`2026-10-04-zapara-forced-rest-design.md` (the hold and the skip) and
+`2026-10-07-cognitive-load-skip-and-rest-phrases-design.md` (the skip line).
+
+## Objective
+
+The Syntax "Vibe Health Check" survey (3,593 answers, dataset of 2026-08-28,
+[ai-health.syntax.fm](https://ai-health.syntax.fm)) found prompting past the
+time you meant to stop to be the answer most tied to worse sleep: 63% of those
+who overrun often or daily report a midpoint-or-greater sleep change, 23% of
+those who rarely do (Spearman ρ 0.41). Among 1–2 agent users the gap holds, 57%
+against 21%. cogload scores late hours after the fact; the plugin knows nothing
+of the owner's own day, so nothing stands between them and one more prompt at
+22:00. The owner asked for a start and an end of active hours, a warning when
+the end comes, and then a hold.
+
+After this change:
+
+1. The plugin declares two `userConfig` fields, `activeFrom` and `activeUntil`,
+   local times as `HH:MM`, both empty by default. They show as rows in
+   `/config`; a change reloads the plugin, so `register(on, options)` gets the
+   new values (types of Claude Code 2.1.334, `Register`).
+2. For 30 minutes after `activeUntil` (the wrap-up), a typed prompt goes as
+   usual, and the first one shows a toast once.
+3. After the wrap-up, and until `activeFrom`, a typed prompt is held: it goes
+   back into the box with the way out. A `skip:` line lifts the hold for 60
+   minutes and spends one of the week's five skips.
+4. The band says which of the three it is.
+
+With either field empty, the plugin behaves as it does today.
+
+## Times
+
+, and `from`
+is earlier than `until`. Inside is `from <= t < until`, `t` the local clock
+time of `$.clock.now()`, to the minute.
 
 | Clock, with 09:00–18:30 | State | A typed prompt |
 |---|---|---|
@@ -48,7 +82,7 @@ The wrap-up is the 30 minutes after `activeUntil`, cut short by `activeFrom`
 if that comes first. Before `activeFrom` there is no wrap-up: the morning is
 off until the start.
 
-A value that does not match, `from` equal to `until`, or only one field set,
+A value that does not match, `from` not earlier than `until`, or only one field set,
 turns the feature off and shows one toast per load:
 `Active hours need two different HH:MM times, like 09:00 and 18:30.` It does not
 echo the value (CLAUDE.md, Privacy).
@@ -114,6 +148,7 @@ skip already keeps.
 ## Not in scope
 
 - Days of the week and weekends: one window for every day.
+- Hours that cross midnight (`22:00`–`06:00`): refused as not earlier.
 - Sending a held off-hours prompt at `activeFrom`: it waits in the box.
 - A system notification (`$.ui.notify`) for the wrap-up while the terminal is
   in the background.
@@ -134,14 +169,14 @@ runner's `userConfig` values and `$.clock`. Each case fails on main:
 3. 18:45: the band reads `wrap up, prompts wait from 19:00`.
 4. 19:00: a typed prompt is dropped with the held text and `5 skips left`.
 5. 08:59 next day: held; 09:00: goes.
-6. 22:00–06:00: 23:00 goes, 06:15 is in the wrap-up, 07:00 is held.
+6. 18:00–18:20: 18:45 is in the wrap-up, 18:50 is held.
 7. 20:00: `skip: finishing the release notes` sends the prompt, adds an
    override, and the band reads `off hours, lifted until 21:00`; 21:00 holds
    again.
 8. A skip with two words is refused with `SHORT`; with five spent, `EMPTY`.
 9. A rest running at 20:00: a skip lifts both, one override recorded.
 10. A `bridge` prompt at 20:00 goes with the off-hours note.
-11. `activeFrom` only, `"9:00"`, and `"18:30"`/`"18:30"`: each prompt goes,
+11. `activeFrom` only, `"9:00"`, and `"22:00"`/`"06:00"`: each prompt goes,
     one config toast per load, and the toast holds no value.
 12. Both empty: every case above behaves as on main.
 
