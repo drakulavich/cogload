@@ -170,7 +170,10 @@ status line.
   skipped rest (measured from the latest start, not the first); start 10:00,
   lift 10:01, lift 10:02 is one skipped rest; a start at 23:59 on a block's
   last day lifted at 00:01 counts skipped in that block, not the next;
-  a torn line and an unknown event are skipped.
+  a torn line, an unknown event and an impossible instant
+  (`{"at":"2026-02-30T10:00:00Z","event":"start"}`, before every valid line)
+  are skipped, and the earliest line stays the first valid one. The reader
+  and `--at` share one instant check.
 - `claude plugin test plugin`, its argv compared whole: a due rest runs
   `["cogload", "rest", "start", "--at", new Date(now).toISOString()]`; a skip
   with three words runs the same with `lift`; a skip refused (two words, or no skips left)
