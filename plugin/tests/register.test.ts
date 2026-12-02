@@ -937,11 +937,11 @@ describe("powerbank", () => {
 });
 
 describe("store", () => {
-  test("a started rest adds its start to rests and drops one eight days old", async ($, on) => {
-    const store: Record<string, unknown> = { rests: [TUESDAY - 8 * DAY_MS, TUESDAY - 6 * DAY_MS] };
+  test("a started rest adds its start to rests and drops the ones before Monday", async ($, on) => {
+    const store: Record<string, unknown> = { rests: [TUESDAY - 8 * DAY_MS, MONDAY - 1, MONDAY] };
     engine(on, [read(TUESDAY_DUE)], [], [], store);
     await start($);
-    expect(store.rests).toEqual([TUESDAY - 6 * DAY_MS, TUESDAY]);
+    expect(store.rests).toEqual([MONDAY, TUESDAY]);
   });
 
   // A week that ends daylight saving runs 169 hours, past a seven-day trim; Monday is the trim's edge.
@@ -1684,6 +1684,16 @@ describe("queued prompts", () => {
     await clock.advance(REST_MS);
     expect(sent).toEqual(["plan"]);
     expect(store.queueSends).toEqual([NOW + 60_000, NOW + REST_MS]);
+  });
+
+  test("a queued send drops the sends before Monday", async ($, on) => {
+    const store: Record<string, unknown> = { queueSends: [MONDAY - 1, MONDAY] };
+    const { enter } = setup(on, undefined, store);
+    await start($);
+    await enter($, "plan");
+    await clock.advance(REST_MS);
+    expect(sent).toEqual(["plan"]);
+    expect(store.queueSends).toEqual([MONDAY, NOW + REST_MS]);
   });
 
   test("a queued box sent at the rest's end is counted in the week line", async ($, on) => {
