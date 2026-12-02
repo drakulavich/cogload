@@ -39,8 +39,23 @@ After this change:
 `from > until`, a window across midnight such as `22:00`–`06:00`. Everything
 else is off.
 
-`off` in either field turns the feature off. A start equal to the end leaves no
+`off` in both fields turns the feature off. A start equal to the end leaves no
 off hours, so nothing ever shows; that needs no toast, since nothing is held.
+
+A time in one field and `off` in the other is a mistake, not a way to turn the
+feature off: the explore session on 0.21.0 found it silently did nothing. The
+plugin says what is missing instead. At the first draw of the band after the
+plugin loads, which follows a session start and every change in `/config`, one
+toast in that session:
+
+```
+Active hours need an end too. Pick it in /config.
+```
+
+(`a start` for a missing start), and while it stays so, the band shows
+`active hours need an end` (or `a start`) in place of the `rest at` or `today`
+part, at every width; a running rest keeps its own part. Nothing else changes:
+no off hours, no `offWarnedAt`, no store key.
 
 An off period starts at the latest `activeUntil` at or before now, on the local
 clock: with `09:00`–`18:00`, the period that holds 20:00 or 07:00 the next
