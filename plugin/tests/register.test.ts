@@ -979,6 +979,16 @@ describe("store", () => {
     expect(store.rests).toBeUndefined();
   });
 
+  test("a Fried rest another session starts first shows no toast here and is counted once", async ($, on) => {
+    const toasts: string[] = [];
+    const store: Record<string, unknown> = { welcomed: true };
+    engine(on, [{ stdout: line({ streakMin: 0, level: "Fried", index: 90 }) }], [], toasts, store);
+    rivals.set("friedAt", () => NOW - 1_000);
+    await start($);
+    expect(toasts).toEqual([]);
+    expect(store.rests).toBeUndefined();
+  });
+
   test("a welcome another session shows first is not shown here", async ($, on) => {
     const toasts: string[] = [];
     engine(on, [{ stdout: line() }], [], toasts);

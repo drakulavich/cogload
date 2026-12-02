@@ -232,17 +232,17 @@ const isSpent = async ($: EngineInterface, s: Status): Promise<boolean> => {
 const startRestIfDue = async ($: EngineInterface, s: Status) => {
   const now = await $.clock.now();
   const isFried = s.level === "Fried";
-  const friedAt = await $.store.get("friedAt");
-  const isFriedDue = isFried && (typeof friedAt !== "number" || now - friedAt >= HOUR_MS);
+  const friedAt = isFried ? await $.store.get("friedAt", { isVersioned: true }) : null;
+  const isFriedDue = friedAt !== null && (typeof friedAt.value !== "number" || now - friedAt.value >= HOUR_MS);
   const isStreakDue = s.restAt !== null && Date.parse(s.asOf) >= Date.parse(s.restAt);
   if (!isStreakDue && !isFriedDue) return;
   const spent = await $.store.get("spent", { isVersioned: true });
   if (await isSpent($, s)) return;
   if (!(await $.store.set("spent", s.restAt, { ifVersion: spent.version })).isSet) return;
+  if (friedAt !== null && !(await $.store.set("friedAt", now, { ifVersion: friedAt.version })).isSet) return;
   const until = now + s.restMin * 60_000;
   await $.store.set("restUntil", until);
   await append($, "rests", newerThan(now - WEEK_MS), now);
-  if (isFried) await $.store.set("friedAt", now);
   await toast($, `Rest until ${clockTime(until)}. Streak ${formatMinutes(s.streakMin)}, ${s.level} ${s.index}. Press Enter now to send when it ends.`);
 };
 
