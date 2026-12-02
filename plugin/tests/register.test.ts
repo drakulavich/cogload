@@ -58,6 +58,8 @@ let sent: string[] = [];
 let refusals: (string | Error)[] = [];
 // What `$.session.turns()` answers: the user prompts the session has sent.
 let turns = 0;
+// Another session's write, landed once just before the plugin's next write of that key.
+let rivals = new Map<string, (value: unknown) => unknown>();
 
 // The engine beneath the plugin: each queued answer is one `cogload status` run, or one `cogload today --json` from todayRuns; binRuns answers BIN.
 const engine = (
@@ -79,13 +81,31 @@ const engine = (
   sent = [];
   refusals = [];
   turns = 0;
-  on("store.get", (_$, e) => ({ value: store[e.key] }));
+  rivals = new Map();
+  // A key the test put in the store stands at version 1; each write takes a version no key has held.
+  const versions: Record<string, number> = {};
+  let written = 1;
+  const version = (key: string) => (key in store ? (versions[key] ?? 1) : 0);
+  const write = (key: string, value: unknown) => {
+    store[key] = value;
+    versions[key] = ++written;
+  };
+  on("store.get", (_$, e) => (e.isVersioned ? { value: store[e.key], version: version(e.key) } : { value: store[e.key] }));
   on("store.set", (_$, e) => {
-    store[e.key] = e.value;
-    return { value: undefined };
+    const rival = rivals.get(e.key);
+    rivals.delete(e.key);
+    if (rival !== undefined) write(e.key, rival(store[e.key]));
+    if (e.ifVersion === undefined) {
+      write(e.key, e.value);
+      return { value: undefined };
+    }
+    const isSet = e.ifVersion === version(e.key);
+    if (isSet) write(e.key, e.value);
+    return { value: { isSet, version: version(e.key) } };
   });
   on("store.delete", (_$, e) => {
     delete store[e.key];
+    delete versions[e.key];
     return { value: undefined };
   });
   on("prompt.submit", (_$, e) => {
@@ -929,6 +949,44 @@ describe("store", () => {
     ]);
   });
 
+  test("a skip another session writes between this one's read and write is kept", async ($, on) => {
+    const store: Record<string, unknown> = {};
+    engine(on, [{ stdout: line({ streakMin: 40 }) }], [], [], store);
+    await start($);
+    rivals.set("overrides", () => [{ at: NOW - 60_000, reason: "the other session" }]);
+    await typed($, "override: prod is down");
+    expect(store.overrides).toEqual([
+      { at: NOW - 60_000, reason: "the other session" },
+      { at: NOW, reason: "prod is down" },
+    ]);
+  });
+
+  test("a rest another session writes between this one's read and write is kept", async ($, on) => {
+    const store: Record<string, unknown> = {};
+    engine(on, [{ stdout: line({ streakMin: 40 }) }], [], [], store);
+    rivals.set("rests", () => [NOW - 60_000]);
+    await start($);
+    expect(store.rests).toEqual([NOW - 60_000, NOW]);
+  });
+
+  test("a rest another session starts first shows no toast here and is counted once", async ($, on) => {
+    const toasts: string[] = [];
+    const store: Record<string, unknown> = { welcomed: true };
+    engine(on, [{ stdout: line({ streakMin: 40 }) }], [], toasts, store);
+    rivals.set("spent", () => restAtOf(40));
+    await start($);
+    expect(toasts).toEqual([]);
+    expect(store.rests).toBeUndefined();
+  });
+
+  test("a welcome another session shows first is not shown here", async ($, on) => {
+    const toasts: string[] = [];
+    engine(on, [{ stdout: line() }], [], toasts);
+    rivals.set("welcomed", () => true);
+    await start($);
+    expect(toasts).toEqual([]);
+  });
+
   test("/overrides is not registered", async ($, on) => {
     engine(on, [{ stdout: line() }]);
     await start($);
@@ -1596,6 +1654,17 @@ describe("queued prompts", () => {
     expect(sent).toEqual(["plan"]);
   });
 
+  test("a send another session counts between this one's read and write is kept", async ($, on) => {
+    const store: Record<string, unknown> = {};
+    const { enter } = setup(on, undefined, store);
+    await start($);
+    await enter($, "plan");
+    rivals.set("queueSends", () => [NOW + 60_000]);
+    await clock.advance(REST_MS);
+    expect(sent).toEqual(["plan"]);
+    expect(store.queueSends).toEqual([NOW + 60_000, NOW + REST_MS]);
+  });
+
   test("a queued box sent at the rest's end is counted in the week line", async ($, on) => {
     const { enter } = setup(on);
     await start($);
@@ -1706,6 +1775,15 @@ describe("active sessions", () => {
     await clock.advance(1);
     expect(toasts).toEqual(["4 active sessions in 30 min. Finish this one before the next."]);
     expect(store.overToastAt).toBe(NOW + 2_000);
+  });
+
+  test("a warning another session shows first is not shown here", async ($, on) => {
+    const { toasts } = setup(on, [at(4)]);
+    await start($);
+    rivals.set("overToastAt", () => NOW + 1_000);
+    await typed($, "plan");
+    await clock.advance(2_000);
+    expect(warnings(toasts)).toEqual([]);
   });
 
   test("three active sessions warn about nothing, whatever sessions says", async ($, on) => {
@@ -1944,6 +2022,14 @@ describe("active hours", () => {
   test("another session's toast in this off period covers this one", HOURS, async ($, on) => {
     const { toasts, store } = await setup($, on, 18, 10);
     store.offWarnedAt = clock.now() - 5 * 60_000;
+    await typed($, "plan");
+    await clock.advance(0);
+    expect(offToasts(toasts)).toEqual([]);
+  });
+
+  test("an off-hours toast another session shows first is not shown here", HOURS, async ($, on) => {
+    const { toasts } = await setup($, on, 20);
+    rivals.set("offWarnedAt", () => clock.now());
     await typed($, "plan");
     await clock.advance(0);
     expect(offToasts(toasts)).toEqual([]);
