@@ -21,18 +21,21 @@ After this change:
    its supervision phrase. The report's hour row counts the clock hour, so just
    after the hour turns it shows less.
 2. A reading with `decisions` of 12 or more, in a session whose composer
-   prompt passed within the last three minutes (the `pending` mark of the
-   sessions warning), and an armed latch shows one toast there:
+   prompt passed within the last three minutes, and an armed latch shows one
+   toast there:
    `12 decisions this hour. Batch the questions, or let one agent wait.`
 3. The toast claims the new store key `decisionsToastAt` (a number, like
    `overToastAt`) with `ifVersion`; a session whose claim misses shows nothing.
    The latch is armed when the key is absent or when `now - decisionsToastAt`
    is 60 minutes or more, so at most one toast an hour.
-4. The decisions check runs before `warnIfOver` at both of its call sites (the
-   end of `take` and `readAfterPrompt`) and reads `pending` without writing
-   it. `warnIfOver` clears `pending` before it toasts, so a check after it
-   would never see a fresh prompt. With 4 sessions and 12 decisions, one
-   prompt shows both toasts, the decisions toast first.
+4. The prompt's time comes from a new session atom `promptAt`, which
+   `markPrompt` sets beside `pending` and nothing clears; the hourly latch
+   keeps it from toasting twice. `pending` stays the sessions warning's own:
+   `warnIfOver` clears it whenever 4 or more sessions are active and its latch
+   is armed, toast or not, so the decisions check cannot share it. The check
+   runs at both of `warnIfOver`'s call sites (the end of `take` and
+   `readAfterPrompt`), before it, so with 4 sessions and 12 decisions one
+   prompt shows the decisions toast first, then the sessions toast.
 5. `markPrompt` schedules the read two seconds after a prompt when either
    latch is armed (`overToastAt` for 5 sessions, or `decisionsToastAt`); today
    it checks only `overToastAt`.
@@ -84,5 +87,7 @@ takes every minute.
   - a line without `decisions` still starts a due rest and still shows the
     sessions warning;
   - a fresh prompt with 4 active sessions, 12 decisions and both latches armed
-    shows both toasts, the decisions toast first.
+    shows both toasts, the decisions toast first;
+  - a prompt with 4 active sessions and 11 decisions, then a reading of 12 a
+    minute later, toasts the decisions warning.
 - `bun run check` passes.
