@@ -166,7 +166,8 @@ status line.
   10:00 does not; a start 9:59 after another joins its rest and one at 10:00
   starts a new one; starts 10:00 and 10:09, then a lift at 10:11, is one
   skipped rest (measured from the latest start, not the first); start 10:00,
-  lift 10:01, lift 10:02 is one skipped rest;
+  lift 10:01, lift 10:02 is one skipped rest; a start at 23:59 on a block's
+  last day lifted at 00:01 counts skipped in that block, not the next;
   a torn line and an unknown event are skipped.
 - `claude plugin test plugin`, its argv compared whole: a due rest runs
   `["cogload", "rest", "start", "--at", new Date(now).toISOString()]`; a skip
