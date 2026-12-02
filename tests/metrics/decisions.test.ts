@@ -1,12 +1,12 @@
 import { beforeAll, describe, expect, test } from "bun:test";
-import { cogloadDays } from "../helpers/cli.ts";
+import { reportDays } from "../helpers/days.ts";
 import { assistant, interrupt, mode, plan, prompt, question, reject, toolResult, transcript } from "../helpers/transcript.ts";
 import type { Day } from "../../src/lib/types.ts";
 
 const S = "11111111-1111-4111-8111-111111111111";
 const W = { to: "2026-09-14", days: 1 };
 const at = (hhmm: string) => `2026-09-14T${hhmm}:00.000Z`;
-const day = async (lines: string[]) => (await cogloadDays([transcript(lines)], W))[0]!;
+const day = async (lines: string[]) => (await reportDays([transcript(lines)], W))[0]!;
 
 describe("decisions in one hour", () => {
   let d: Day;

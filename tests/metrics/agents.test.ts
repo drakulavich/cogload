@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test } from "bun:test";
-import { cogloadDays } from "../helpers/cli.ts";
+import { reportDays } from "../helpers/days.ts";
 import {
   assistantText,
   assistantTokensLiteral,
@@ -29,7 +29,7 @@ describe("inbound agent messages are reports, never prompts", () => {
   const t = transcript([teammate(at("13:00"), S), crossSession(at("13:01"), S), taskNotification(at("13:02"), S), prompt(at("13:03"), S)]);
   let b: HourBucket;
   beforeAll(async () => {
-    b = (await cogloadDays([t], W))[0]!.buckets[13]!;
+    b = (await reportDays([t], W))[0]!.buckets[13]!;
   });
 
   test("three reports and one prompt", () => {
@@ -45,7 +45,7 @@ describe("inbound agent messages are reports, never prompts", () => {
   });
 
   test("an hour of reports and no prompt is a live session with no presence", async () => {
-    const b2 = (await cogloadDays([transcript([teammate(at("09:00"), S), crossSession(at("09:20"), S), taskNotification(at("09:40"), S)])], W))[0]!.buckets[9]!;
+    const b2 = (await reportDays([transcript([teammate(at("09:00"), S), crossSession(at("09:20"), S), taskNotification(at("09:40"), S)])], W))[0]!.buckets[9]!;
     expect(b2.sessions).toBe(1);
     expect(b2.reports).toBe(3);
     expect(b2.activeMin).toBe(0);
@@ -64,7 +64,7 @@ describe("every marker form is a report and never a prompt", () => {
 
   for (const [name, line] of variants) {
     test(`${name} counts as one report and zero prompts`, async () => {
-      const day = (await cogloadDays([transcript([line])], W))[0]!;
+      const day = (await reportDays([transcript([line])], W))[0]!;
       const b = day.buckets[13]!;
       expect(b.reports).toBe(1);
       expect(b.prompts).toBe(0);
@@ -77,7 +77,7 @@ describe("records Claude Code writes itself are not prompts (#221)", () => {
 
   test("a person who typed once and left has one prompt and no streak", async () => {
     const day = (
-      await cogloadDays(
+      await reportDays(
         [
           transcript([
             prompt(at("10:00"), S),
@@ -99,30 +99,27 @@ describe("records Claude Code writes itself are not prompts (#221)", () => {
   });
 
   test("a typed ! command is one prompt, its output nothing", async () => {
-    const b = (await cogloadDays([transcript([bashInput(at("13:00"), S), bashStdout(at("13:00"), S)])], W))[0]!.buckets[13]!;
+    const b = (await reportDays([transcript([bashInput(at("13:00"), S), bashStdout(at("13:00"), S)])], W))[0]!.buckets[13]!;
     expect(b.prompts).toBe(1);
     expect(b.reports).toBe(0);
   });
 
   test("a typed slash command is one prompt, its output nothing", async () => {
-    const b = (await cogloadDays([transcript([slashCommand(at("13:00"), S), slashStdout(at("13:00"), S)])], W))[0]!.buckets[13]!;
+    const b = (await reportDays([transcript([slashCommand(at("13:00"), S), slashStdout(at("13:00"), S)])], W))[0]!.buckets[13]!;
     expect(b.prompts).toBe(1);
     expect(b.reports).toBe(0);
   });
 
   test("a plugin message in another session is no context switch", async () => {
     const b = (
-      await cogloadDays(
-        [transcript([prompt(at("13:00"), S), prompt(at("13:02"), S)], "p/a.jsonl"), transcript([pluginMessage(at("13:01"), T)], "p/b.jsonl")],
-        W,
-      )
+      await reportDays([transcript([prompt(at("13:00"), S), prompt(at("13:02"), S)], "p/a.jsonl"), transcript([pluginMessage(at("13:01"), T)], "p/b.jsonl")], W)
     )[0]!.buckets[13]!;
     expect(b.prompts).toBe(2);
     expect(b.contextSwitches).toBe(0);
   });
 
   test("an interrupt marker wins over promptSource system", async () => {
-    const b = (await cogloadDays([transcript([pluginMessage(at("13:00"), S, "[Request interrupted by user]")])], W))[0]!.buckets[13]!;
+    const b = (await reportDays([transcript([pluginMessage(at("13:00"), S, "[Request interrupted by user]")])], W))[0]!.buckets[13]!;
     expect(b.interrupts).toBe(1);
     expect(b.reports).toBe(0);
   });
@@ -130,13 +127,13 @@ describe("records Claude Code writes itself are not prompts (#221)", () => {
 
 describe("a message from another session in the 2.1.280+ shape is a report (#226)", () => {
   test("a peer message between two prompts is one report", async () => {
-    const b = (await cogloadDays([transcript([prompt(at("10:00"), S), peer(at("10:05"), S), prompt(at("10:10"), S)])], W))[0]!.buckets[10]!;
+    const b = (await reportDays([transcript([prompt(at("10:00"), S), peer(at("10:05"), S), prompt(at("10:10"), S)])], W))[0]!.buckets[10]!;
     expect(b.reports).toBe(1);
     expect(b.prompts).toBe(2);
   });
 
   test("a system reminder in the same place is still nothing", async () => {
-    const b = (await cogloadDays([transcript([prompt(at("10:00"), S), meta(at("10:05"), S), prompt(at("10:10"), S)])], W))[0]!.buckets[10]!;
+    const b = (await reportDays([transcript([prompt(at("10:00"), S), meta(at("10:05"), S), prompt(at("10:10"), S)])], W))[0]!.buckets[10]!;
     expect(b.reports).toBe(0);
     expect(b.prompts).toBe(2);
   });
@@ -149,19 +146,19 @@ describe("output tokens are summed once per requestId per file", () => {
       assistantText(at("13:00"), S, 250, "req_1"),
       assistantText(at("13:00"), S, 250, "req_1"),
     ]);
-    const day = (await cogloadDays([t], W))[0]!;
+    const day = (await reportDays([t], W))[0]!;
     expect(day.buckets[13]!.outputTokens).toBe(250);
   });
 
   test("a response holding only a tool_use block contributes no tokens", async () => {
     const t = transcript([assistantToolUseOnly(at("13:00"), S, 500, "req_2")]);
-    const day = (await cogloadDays([t], W))[0]!;
+    const day = (await reportDays([t], W))[0]!;
     expect(day.buckets[13]!.outputTokens).toBe(0);
   });
 
   test("distinct requestIds each contribute their own tokens", async () => {
     const t = transcript([assistantText(at("13:00"), S, 100, "req_a"), assistantText(at("13:01"), S, 200, "req_b")]);
-    const day = (await cogloadDays([t], W))[0]!;
+    const day = (await reportDays([t], W))[0]!;
     expect(day.buckets[13]!.outputTokens).toBe(300);
   });
 
@@ -175,7 +172,7 @@ describe("output tokens are summed once per requestId per file", () => {
       assistantTokensLiteral(at("13:03"), S, "-5", "req_negative"),
       assistantTokensLiteral(at("13:04"), S, "1.5", "req_fraction"),
     ]);
-    const b = (await cogloadDays([t], W))[0]!.buckets[13]!;
+    const b = (await reportDays([t], W))[0]!.buckets[13]!;
     expect(b.outputTokens).toBe(100);
     expect(Number.isFinite(b.score!.index)).toBe(true);
   });
@@ -185,7 +182,7 @@ describe("output tokens are summed once per requestId per file", () => {
     // dedupe set must therefore stay empty for req_mixed until the second
     // record (which does have a text block) emits and marks it seen.
     const t = transcript([assistantToolUseOnly(at("13:00"), S, 300, "req_mixed"), assistantText(at("13:00"), S, 300, "req_mixed")]);
-    const day = (await cogloadDays([t], W))[0]!;
+    const day = (await reportDays([t], W))[0]!;
     expect(day.buckets[13]!.outputTokens).toBe(300);
   });
 });
@@ -200,7 +197,7 @@ describe("day totals sum reports and outputTokens across the day's buckets", () 
   ]);
   let day: Day;
   beforeAll(async () => {
-    day = (await cogloadDays([t], W))[0]!;
+    day = (await reportDays([t], W))[0]!;
   });
 
   test("per-hour buckets", () => {
@@ -229,8 +226,8 @@ describe("reports and output tokens enter the index through supervision and read
   let lonely: HourBucket;
   let busy: HourBucket;
   beforeAll(async () => {
-    lonely = (await cogloadDays([transcript([prompt(at("13:00"), S)])], W))[0]!.buckets[13]!;
-    busy = (await cogloadDays([transcript([prompt(at("13:00"), S), ...Array.from({ length: 9 }, () => teammate(at("13:00"), S))])], W))[0]!.buckets[13]!;
+    lonely = (await reportDays([transcript([prompt(at("13:00"), S)])], W))[0]!.buckets[13]!;
+    busy = (await reportDays([transcript([prompt(at("13:00"), S), ...Array.from({ length: 9 }, () => teammate(at("13:00"), S))])], W))[0]!.buckets[13]!;
   });
 
   test("9 reports add exactly 30*9/45 = 6.0 supervision points and nothing else", () => {
@@ -254,8 +251,8 @@ describe("reports and output tokens enter the index through supervision and read
   let withTokens: HourBucket;
   let withoutTokens: HourBucket;
   beforeAll(async () => {
-    withTokens = (await cogloadDays([transcript([prompt(at("15:00"), S), assistantText(at("15:00"), S, 40_000, "req_tok_a")])], W))[0]!.buckets[15]!;
-    withoutTokens = (await cogloadDays([transcript([prompt(at("15:00"), S), assistantToolUseOnly(at("15:00"), S, 40_000, "req_tok_b")])], W))[0]!.buckets[15]!;
+    withTokens = (await reportDays([transcript([prompt(at("15:00"), S), assistantText(at("15:00"), S, 40_000, "req_tok_a")])], W))[0]!.buckets[15]!;
+    withoutTokens = (await reportDays([transcript([prompt(at("15:00"), S), assistantToolUseOnly(at("15:00"), S, 40_000, "req_tok_b")])], W))[0]!.buckets[15]!;
   });
 
   test("40 000 output tokens add exactly 10*40000/80000 = 5.0 reading points and nothing else", () => {
