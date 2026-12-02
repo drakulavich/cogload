@@ -100,11 +100,12 @@ in off hours with no rest running. There the skip is the off hours' own:
 - Sent alone, the line goes to Claude with its own note:
   `The person just lifted their off hours for an hour with this skip line, and nothing else was sent. Reply with one short line saying active hours are lifted until <HH:MM>.`
 
-A lift holds only within the off period it was granted in. It ends at
-`offLiftedUntil` or when the active hours begin, whichever comes first. The lift
-started 60 minutes before `offLiftedUntil`; after a reload with other hours, a
-lift that started before the current off period began does not count. No new
-data: the start is derived from `offLiftedUntil`.
+The lift's end is fixed when the skip is taken: `offLiftedUntil` is the earlier
+of now plus 60 minutes and the next `activeFrom` under the hours in force then.
+A prompt passes on a lift when it is off hours and now is before
+`offLiftedUntil`; nothing else is compared. A lift taken at 08:30 with
+09:00–18:00 ends at 09:00, so changing the hours at 09:05 cannot revive it.
+Changing the hours does not move a running lift's end.
 
 When the lift ends and it is still off hours, the next typed prompt is held
 again. A prompt from Remote Control (`bridge`) in off hours goes through with a
@@ -181,10 +182,9 @@ Cases 1 to 10 and 12 to 14 fail on main; 11 passes there and fails if the code i
     and no toast shows.
 12. `offWarnedAt` at 18:05 yesterday: today at 18:00 the toast shows again;
     a second session at 18:10 shows none.
-13. A skip at 08:30 lifts until 09:30; at 09:30 a typed prompt goes, as the
-    active hours have begun. The same skip, then a reload at 09:05 with
-    07:00–08:30: the off period began at 09:00, after the lift started, so the
-    prompt is held.
+13. A skip at 08:30 sets `offLiftedUntil` to 09:00, not 09:30, and the band
+    reads `off hours, lifted until 09:00`. Then a reload at 09:05 with
+    07:00–07:30: the lift has ended, so a typed prompt is held.
 14. One rest, then two off-hours skips: `/cogload` reads
     `This week: 1 rest taken, 5 skips left.`, as without them.
 
