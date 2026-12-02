@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { cogloadDays } from "../helpers/cli.ts";
+import { reportDays } from "../helpers/days.ts";
 import { prompt, transcript } from "../helpers/transcript.ts";
 
 const S = "11111111-1111-4111-8111-111111111111";
@@ -7,7 +7,7 @@ const S = "11111111-1111-4111-8111-111111111111";
 describe("hour and day edges", () => {
   test("last millisecond stays in its hour, next millisecond moves on", async () => {
     const d = (
-      await cogloadDays([transcript([prompt("2026-09-14T13:59:59.999Z", S), prompt("2026-09-14T14:00:00.000Z", S)])], {
+      await reportDays([transcript([prompt("2026-09-14T13:59:59.999Z", S), prompt("2026-09-14T14:00:00.000Z", S)])], {
         to: "2026-09-14",
         days: 1,
       })
@@ -17,7 +17,7 @@ describe("hour and day edges", () => {
   });
 
   test("midnight splits days; the window ends at the end of --to", async () => {
-    const days = await cogloadDays(
+    const days = await reportDays(
       [
         transcript([
           prompt("2026-09-13T23:59:59.000Z", S),
@@ -34,14 +34,14 @@ describe("hour and day edges", () => {
   });
 
   test("a window of 7 days lists dates oldest first ending at --to", async () => {
-    const days = await cogloadDays([], { to: "2026-09-14", days: 7 });
+    const days = await reportDays([], { to: "2026-09-14", days: 7 });
     expect(days.map((d) => d.date)).toEqual(["2026-09-08", "2026-09-09", "2026-09-10", "2026-09-11", "2026-09-12", "2026-09-13", "2026-09-14"]);
     expect(days.every((d) => d.peak === null && d.activeMin === 0)).toBe(true);
   });
 
   test("late-night hours flag 23 and 0-5 only", async () => {
     const d = (
-      await cogloadDays([transcript([prompt("2026-09-14T05:30:00.000Z", S), prompt("2026-09-14T06:30:00.000Z", S), prompt("2026-09-14T23:30:00.000Z", S)])], {
+      await reportDays([transcript([prompt("2026-09-14T05:30:00.000Z", S), prompt("2026-09-14T06:30:00.000Z", S), prompt("2026-09-14T23:30:00.000Z", S)])], {
         to: "2026-09-14",
         days: 1,
       })
