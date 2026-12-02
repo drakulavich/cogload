@@ -140,8 +140,9 @@ Run on main at `ec76d53`:
 | 5 | fails here only on formatting 8 gitignored `.playwright-mcp` files; CI passes | passes in CI |
 
 - In an interactive `claude --plugin-dir plugin`, `/config` offers the 49
-  values for each field. With `activeFrom` set to `00:00` and `activeUntil` to
-  the last half hour before now, a typed prompt raises the toast and the band reads `off hours since`;
+  values for each field. With `activeUntil` set to the half hour at or before
+  now and `activeFrom` to the half hour after that, now is off at any hour; a
+  typed prompt raises the toast and the band reads `off hours since`;
   with `off`, neither shows.
 - README, `plugin/README.md`, `docs/reference.md` and `PRIVACY.md` describe the
   two fields and their default `off`, the toast, the band part and the store
