@@ -103,6 +103,7 @@ const engine = (
     return { value: undefined };
   });
   on("session.start", () => ({ cwd: "/" }));
+  on("config.set", (_$, e) => ({ value: e.value }));
   on("session.turns", () => ({ value: turns }));
   on("turn.complete", () => ({ text: "" }));
   on("ui.log", (_$, e) => {
@@ -1987,6 +1988,45 @@ describe("active hours", () => {
       },
     );
   }
+
+  for (const [hours, missing] of [
+    [{ activeFrom: "09:00", activeUntil: "off" }, "an end"],
+    [{ activeFrom: "off", activeUntil: "18:00" }, "a start"],
+  ] as const) {
+    test(`${hours.activeFrom}-${hours.activeUntil} says ${missing} is missing, once per load`, { options: hours }, async ($, on) => {
+      const { toasts } = await setup($, on, 20);
+      expect(await band($, { bodyColumns: 40 })).toBe(`● Heating · active hours need ${missing}`);
+      expect(await band($)).toBe(`● Heating · active hours need ${missing}`);
+      expect(await typed($, "plan")).toEqual({ text: "plan" });
+      await clock.advance(3000);
+      expect(toasts).toEqual([`Active hours need ${missing} too. Pick it in /config.`]);
+    });
+  }
+
+  for (const [key, value, toast] of [
+    ["cognitive-load.activeUntil", "off", "Active hours need an end too. Pick it in /config."],
+    ["cognitive-load.activeFrom", "off", "Active hours need a start too. Pick it in /config."],
+    ["cognitive-load.activeUntil", "19:00", null],
+  ] as const) {
+    test(`/config ${key}=${value} after 09:00-18:00 ${toast === null ? "says nothing" : "says what is missing"}`, HOURS, async ($, on) => {
+      const { toasts } = await setup($, on, 12);
+      await $.config.set({
+        key,
+        value,
+        previous: key.endsWith("From") ? "09:00" : "18:00",
+        provider: { plugin: "cognitive-load", tier: "user" },
+        origin: { kind: "composer" },
+      });
+      await clock.advance(3000);
+      expect(toasts.filter((text) => text.startsWith("Active hours"))).toEqual(toast === null ? [] : [toast]);
+    });
+  }
+
+  test("one bound set keeps a running rest's part in the band", { options: { activeFrom: "09:00", activeUntil: "off" } }, async ($, on) => {
+    engine(on, [{ stdout: line({ streakMin: 40 }) }], [], [], { welcomed: true });
+    await start($);
+    expect(await band($)).toBe(`● Heating · rest until ${hhmm(NOW + REST_MS)} (10 min) · 5 skips left`);
+  });
 
   for (const [hours, expected] of [
     [{ activeFrom: "18:00", activeUntil: "18:00" }, []],

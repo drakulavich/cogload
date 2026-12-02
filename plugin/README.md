@@ -42,6 +42,8 @@ cogload 0.19.0 or newer, with [Bun](https://bun.sh) on the machine.
   Outside them, the first prompt you type shows
   `Active hours ended at 18:00. Time to stop for today. Change them in /config.`
   once, and the band reads `off hours since 18:00`. The prompt goes as usual.
+  With only a start or only an end picked, a toast and the band say which one
+  is missing.
 - **Going on anyway.** Add `skip: <reason>` (three words or more) as the first
   or last line of a prompt. Sent on its own, it lifts the rest and brings the
   held prompts back into the box. You get five skips a calendar week, from
