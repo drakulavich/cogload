@@ -31,7 +31,8 @@ cogload 0.19.0 or newer, with [Bun](https://bun.sh) on the machine.
   for the break. A held prompt stays in the box, and when the rest ends the
   plugin sends the box as it reads then: edit it or delete it meanwhile. Text
   typed without Enter stays a draft, and a prompt with an image or a file
-  attached is not sent.
+  attached is not sent. A rest's start also raises a system notification, so
+  you see it with the terminal in the background.
 - **Active sessions.** When a prompt you type makes four or more sessions you
   acted in within thirty minutes, new or resumed, a toast says so and how many
   others had a single action. The prompt goes as usual. The toast comes back
@@ -41,7 +42,7 @@ cogload 0.19.0 or newer, with [Bun](https://bun.sh) on the machine.
   half hours; the end may be earlier than the start for hours across midnight.
   Outside them, the first prompt you type shows
   `Active hours ended at 18:00. Time to stop for today. Change them in /config.`
-  once, and the band reads `off hours since 18:00`. The prompt goes as usual.
+  once, as a toast and a system notification, and the band reads `off hours since 18:00`. The prompt goes as usual.
   With only a start or only an end picked, a toast and the band say which one
   is missing.
 - **Going on anyway.** Add `skip: <reason>` (three words or more) as the first
