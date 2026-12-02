@@ -44,6 +44,7 @@ const WELCOME = "Keep your head cold. The dot above the prompt shows how hot thi
 const MISSING = "cogload is not on Claude Code's PATH: bun add -g @drakulavich/cogload";
 const NO_READING = "cogload gave no reading.";
 const OLDER = "cogload is older than this plugin: bun add -g @drakulavich/cogload@latest";
+const MISSING_BOUND = (missing: string) => `Active hours need ${missing} too. Pick it in /config.`;
 const OFF_HOURS = (end: string) => `Active hours ended at ${end}. Time to stop for today. Change them in /config.`;
 const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 
@@ -243,6 +244,14 @@ const hoursOf = (options: Readonly<Record<string, unknown>>): Hours => {
   return from === null || until === null ? null : { from, until, end: options.activeUntil as string };
 };
 
+const missingOf = (options: Readonly<Record<string, unknown>>): string | null => {
+  const from = minutesOf(options.activeFrom);
+  const until = minutesOf(options.activeUntil);
+  if (from !== null && until === null) return "an end";
+  if (from === null && until !== null) return "a start";
+  return null;
+};
+
 // The start of the off period that holds now, on the local clock, or null inside the active hours.
 const offSince = (hours: Hours, now: number): number | null => {
   if (hours === null) return null;
@@ -391,6 +400,7 @@ const tick = async ($: EngineInterface) => {
 
 export const register: Register = (on, options) => {
   const hours = hoursOf(options);
+  const missing = missingOf(options);
   // Not awaited: the engine holds the turn until these hooks return.
   on("session.start", async ($, e, next) => {
     const result = await next(e);
@@ -399,6 +409,7 @@ export const register: Register = (on, options) => {
       description: "What drives this hour's load, and the week's rests and skips",
     });
     toastOnce($, "welcomed", WELCOME)
+      .then(() => (missing === null ? undefined : toast($, MISSING_BOUND(missing))))
       .catch(() => {})
       .then(() => refresh($))
       .catch(() => {});
@@ -431,6 +442,14 @@ export const register: Register = (on, options) => {
     const hour = live && score ? hourLine(live, score) : "Nothing scored this hour.";
     const week = await weekLine($, await $.clock.now());
     return { text: [hour, ...(week === null ? [] : [week])].join("\n") };
+  });
+
+  on("config.set", async ($, e, next) => {
+    const result = await next(e);
+    const field = e.key.startsWith("cognitive-load.") ? e.key.slice("cognitive-load.".length) : null;
+    const now = field === "activeFrom" || field === "activeUntil" ? missingOf({ ...options, [field]: e.value }) : null;
+    if (now !== null) await toast($, MISSING_BOUND(now));
+    return result;
   });
 
   on("prompt.submit", async ($, e, next) => {
@@ -499,7 +518,8 @@ export const register: Register = (on, options) => {
     if (until !== null) {
       parts.push(`rest until ${clockTime(until)} (${Math.ceil((until - now) / 60_000)} min)`);
       if (e.props.bodyColumns >= NARROW) parts.push(skipsLeft((await skipsThisWeek($, now)).length));
-    } else if (off !== null) parts.push(`off hours since ${clockTime(off)}`);
+    } else if (missing !== null) parts.push(`active hours need ${missing}`);
+    else if (off !== null) parts.push(`off hours since ${clockTime(off)}`);
     else if (isAhead && s.restAt !== null) parts.push(`rest at ${clockTime(Date.parse(s.restAt))}`);
     else if (e.props.bodyColumns >= NARROW && s.activeMin > 0) parts.push(`${formatMinutes(s.activeMin)} today`);
     const { Box, Text } = $.ui.resolve(e);
