@@ -44,6 +44,7 @@ const WELCOME = "Keep your head cold. The dot above the prompt shows how hot thi
 const MISSING = "cogload is not on Claude Code's PATH: bun add -g @drakulavich/cogload";
 const NO_READING = "cogload gave no reading.";
 const OLDER = "cogload is older than this plugin: bun add -g @drakulavich/cogload@latest";
+const OFF_HOURS = (end: string) => `Active hours ended at ${end}. Time to stop for today. Change them in /config.`;
 const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 
 type Override = { at: number; reason: string };
@@ -232,6 +233,38 @@ const startRestIfDue = async ($: EngineInterface, s: Status) => {
   await toast($, `Rest until ${clockTime(until)}. Streak ${formatMinutes(s.streakMin)}, ${s.level} ${s.index}. Press Enter now to send when it ends.`);
 };
 
+type Hours = { from: number; until: number; end: string } | null;
+
+const minutesOf = (v: unknown): number | null => (typeof v === "string" && /^\d\d:\d\d$/.test(v) ? Number(v.slice(0, 2)) * 60 + Number(v.slice(3)) : null);
+
+const hoursOf = (options: Readonly<Record<string, unknown>>): Hours => {
+  const from = minutesOf(options.activeFrom);
+  const until = minutesOf(options.activeUntil);
+  return from === null || until === null ? null : { from, until, end: options.activeUntil as string };
+};
+
+// The start of the off period that holds now, on the local clock, or null inside the active hours.
+const offSince = (hours: Hours, now: number): number | null => {
+  if (hours === null) return null;
+  const d = new Date(now);
+  const t = d.getHours() * 60 + d.getMinutes();
+  const { from, until } = hours;
+  if (from < until ? t >= from && t < until : t >= from || t < until) return null;
+  d.setHours(Math.floor(until / 60), until % 60, 0, 0);
+  if (d.getTime() > now) d.setDate(d.getDate() - 1);
+  return d.getTime();
+};
+
+const warnIfOffHours = async ($: EngineInterface, hours: Hours) => {
+  const now = await $.clock.now();
+  const since = offSince(hours, now);
+  if (since === null || hours === null) return;
+  const warnedAt = await $.store.get("offWarnedAt");
+  if (typeof warnedAt === "number" && warnedAt >= since) return;
+  await $.store.set("offWarnedAt", now);
+  await toast($, OFF_HOURS(hours.end));
+};
+
 const toastOnce = async ($: EngineInterface, key: string, text: string) => {
   if ((await $.store.get(key)) === true) return;
   await $.store.set(key, true);
@@ -356,7 +389,8 @@ const tick = async ($: EngineInterface) => {
   await update($, status, () => null);
 };
 
-export const register: Register = (on) => {
+export const register: Register = (on, options) => {
+  const hours = hoursOf(options);
   // Not awaited: the engine holds the turn until these hooks return.
   on("session.start", async ($, e, next) => {
     const result = await next(e);
@@ -401,6 +435,7 @@ export const register: Register = (on) => {
 
   on("prompt.submit", async ($, e, next) => {
     if (!HELD.includes(e.origin.kind)) return next(e);
+    if (e.origin.kind === "composer") await warnIfOffHours($, hours);
     const now = await $.clock.now();
     const until = await restUntil($, now);
     const pass = async (prompt: typeof e) => {
@@ -458,12 +493,14 @@ export const register: Register = (on) => {
     const until = await restUntil($, now);
     const over = overOf(s, now);
     const isAhead = until === null && s.restAt !== null && Date.parse(s.restAt) > Date.parse(s.asOf) && !(await isSpent($, s));
+    const off = offSince(hours, now);
     const parts: string[] = [];
     if (until === null && over !== null && e.props.bodyColumns >= NARROW) parts.push(`${over.active} sessions`);
     if (until !== null) {
       parts.push(`rest until ${clockTime(until)} (${Math.ceil((until - now) / 60_000)} min)`);
       if (e.props.bodyColumns >= NARROW) parts.push(skipsLeft((await skipsThisWeek($, now)).length));
-    } else if (isAhead && s.restAt !== null) parts.push(`rest at ${clockTime(Date.parse(s.restAt))}`);
+    } else if (off !== null) parts.push(`off hours since ${clockTime(off)}`);
+    else if (isAhead && s.restAt !== null) parts.push(`rest at ${clockTime(Date.parse(s.restAt))}`);
     else if (e.props.bodyColumns >= NARROW && s.activeMin > 0) parts.push(`${formatMinutes(s.activeMin)} today`);
     const { Box, Text } = $.ui.resolve(e);
     const head = Text({ color: COLOR[s.level], children: `● ${s.level}` });
