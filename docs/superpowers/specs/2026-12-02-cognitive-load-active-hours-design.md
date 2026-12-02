@@ -18,24 +18,23 @@ unless the person sets their own, a warning when the end comes, and then a hold.
 
 After this change:
 
-1. The plugin declares two `userConfig` fields, `activeFrom` and `activeUntil`,
-   local times as `HH:MM`, with defaults `09:00` and `18:00`. They show as rows
-   in `/config`; a change reloads the plugin, so `register(on, options)` gets
-   the new values (types of Claude Code 2.1.334, `Register`).
+1. The plugin declares two `userConfig` string fields, `activeFrom` and
+   `activeUntil`, each picked in `/config` from `off` and the local times
+   `00:00`, `00:30`, … `23:30`, with defaults `09:00` and `18:00`. A change
+   reloads the plugin, so `register(on, options)` gets the new values (types
+   of Claude Code 2.1.334, `Register`).
 2. For 30 minutes after `activeUntil` (the wrap-up), a typed prompt goes as
    usual, and the first one shows a toast once.
 3. After the wrap-up, and until `activeFrom`, a typed prompt is held: it goes
    back into the box with the way out. A `skip:` line lifts the hold for 60
    minutes and spends one of the week's five skips.
 4. The band says which of the three it is.
-5. The first session after the update says once that active hours are on and
-   where to change them.
 
 ## Times
 
-`activeFrom` and `activeUntil` match `^([01]\d|2[0-3]):[0-5]\d$`, and `from`
-is earlier than `until`. Inside is `from <= t < until`, `t` the local clock
-time of `$.clock.now()`, to the minute.
+Inside is `from <= t < until`, `t` the local clock time of `$.clock.now()`, to
+the minute. The list is the manifest's `options`, so Claude Code refuses any
+other value before the plugin loads (Claude Code 2.1.271 or later).
 
 | Clock, with the defaults 09:00–18:00 | State | A typed prompt |
 |---|---|---|
@@ -47,25 +46,17 @@ The wrap-up is the 30 minutes after `activeUntil`, ending early if
 `activeFrom` comes first (an end at 23:50 and a start at 00:10). Before `activeFrom` there is no wrap-up: the
 morning is off until the start.
 
-An empty field turns the feature off without a word: that is how a person who
-wants no active hours clears them. A value that does not match, or `from` not
-earlier than `until`, also turns it off, and shows one toast per load:
-`Active hours need two HH:MM times, the start before the end, like 09:00 and 18:00.`
-It does not echo the value (CLAUDE.md, Privacy).
+`off` in either field turns the feature off; so does a start that is not
+earlier than the end (`18:00` and `09:00`). Both leave the plugin as it is
+today, without a toast.
 
 ## What the person sees
 
-Once per install, at the first session start after the update, with the hours
-in force (store key `hoursShown`, as `welcomed` is kept):
+Wrap-up toast, once per wrap-up. It is also how a person learns the defaults
+are on after the update:
 
 ```
-Active hours 09:00–18:00: from 18:30 your prompts wait until 09:00. Change or clear them in /config.
-```
-
-Wrap-up toast, once per wrap-up:
-
-```
-Active hours ended at 18:00. Wrap up: from 18:30 prompts wait until 09:00.
+Active hours ended at 18:00. Wrap up: from 18:30 prompts wait until 09:00. Change them in /config.
 ```
 
 A held prompt, which goes back into the box (the same `drop` a rest uses for a
@@ -110,7 +101,6 @@ sessions, notifications or scheduled tasks are never held (`HELD` stays
 | `settings.json`, `pluginConfigs["cognitive-load"].options` | `activeFrom`, `activeUntil`, only when the person changes them | two strings of up to 5 characters |
 | plugin store, new key `offLiftedUntil` | when the current lift ends, ms | one number |
 | plugin store, new key `offWarnedAt` | when the wrap-up toast last showed, ms | one number |
-| plugin store, new key `hoursShown` | whether the first-run toast showed | one boolean |
 | plugin store, `overrides` | one more `{ at, reason }` per skip | as today |
 
 The new keys never change type (CLAUDE.md, store keys). A session started
@@ -122,7 +112,7 @@ already keeps.
 ## Not in scope
 
 - Days of the week and weekends: one window for every day.
-- Hours that cross midnight (`22:00`–`06:00`): refused as not earlier.
+- Hours that cross midnight (`22:00`–`06:00`): a start not earlier than the end turns the feature off.
 - Sending a held off-hours prompt at `activeFrom`: it waits in the box.
 - A system notification (`$.ui.notify`) for the wrap-up while the terminal is
   in the background.
@@ -135,7 +125,8 @@ already keeps.
 
 `claude plugin test plugin`, `plugin/tests/register.test.ts`, with the test
 runner's `userConfig` values (left out, the manifest's defaults) and `$.clock`.
-Each case fails on main:
+Cases 1 to 10 fail on main; 11 passes there and fails if the code ignores
+`off` or the order of the two times:
 
 1. No `userConfig` given, 12:00: a typed prompt goes, no wrap-up toast, the
    band has no off-hours part; at 18:40 the same prompt is held. This pins the
@@ -152,11 +143,8 @@ Each case fails on main:
 8. A skip with two words is refused with `SHORT`; with five spent, `EMPTY`.
 9. A rest running at 20:00: a skip lifts both, one override recorded.
 10. A `bridge` prompt at 20:00 goes with the off-hours note.
-11. `"9:00"`, and `"22:00"`/`"06:00"`: each prompt goes, one config toast per
-    load, and the toast holds no value.
-12. `activeUntil` set to `""`: every prompt goes and no toast shows.
-13. The first session start shows the first-run toast with the hours in force;
-    the next start shows none.
+11. `activeUntil` set to `off`, and `18:00`/`09:00`: at 20:00 every prompt goes
+    and no toast shows.
 
 ## Definition of Done
 
@@ -165,23 +153,21 @@ Run on main at `ec76d53`:
 | Command | Today | After |
 |---|---|---|
 | `jq -c '.userConfig // {} \| map_values(.default)' plugin/.claude-plugin/plugin.json` | `{}` | `{"activeFrom":"09:00","activeUntil":"18:00"}` |
-| `git grep -c -E 'offLiftedUntil\|offWarnedAt\|hoursShown' -- plugin/hooks/register.ts` | no match | 3 or more |
+| `jq -c '.userConfig // {} \| map_values(.options \| length)' plugin/.claude-plugin/plugin.json` | `{}` | `{"activeFrom":49,"activeUntil":49}` |
+| `git grep -c -E 'offLiftedUntil\|offWarnedAt' -- plugin/hooks/register.ts` | no match | 2 or more |
 | `claude plugin validate plugin` | passes | passes |
-| `claude plugin test plugin` | 216 pass, 0 fail | passes, with cases 1 to 13 |
+| `claude plugin test plugin` | 216 pass, 0 fail | passes, with cases 1 to 11 |
 | `bun run check` | fails here only on formatting 8 gitignored `.playwright-mcp` files; CI passes | passes in CI |
 
-- In an interactive `claude --plugin-dir plugin` with `activeUntil` set in
-  `/config` to a minute ago, a typed prompt raises the wrap-up toast, and after
-  setting it 31 minutes back the next one is held.
-- Clearing `activeUntil` in `/config` reaches `register` as `""` and turns the
-  feature off. If `/config` puts the default back instead, the work stops here
-  and the owner picks another way off.
+- In an interactive `claude --plugin-dir plugin`, `/config` offers the 49
+  values for each field. With `activeUntil` set to the last half hour before
+  now, a typed prompt raises the wrap-up toast; with it set an hour further
+  back, the next one is held; with `off`, it goes.
 - README, `plugin/README.md`, `docs/reference.md` and `PRIVACY.md` describe the
   defaults, the wrap-up, the hold, the 60-minute lift, how to turn it off, and
-  the three store keys.
+  the two store keys.
 
-## Open questions
+## Decided
 
-- The lift lasts 60 minutes. The other choice is until the next `activeFrom`,
-  so one skip buys the whole evening; 60 minutes keeps "one more prompt"
-  costing a skip each hour.
+- The lift lasts 60 minutes, not until the next `activeFrom`: each "one more
+  prompt" past the end costs a skip an hour (the owner, 2026-12-02).
