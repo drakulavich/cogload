@@ -58,7 +58,8 @@ part, at every width; a running rest keeps its own part. Nothing else changes:
 no off hours, no `offWarnedAt`, no store key.
 
 An off period starts at the latest `activeUntil` at or before now, on the local
-clock: with `09:00`–`18:00`, the period that holds 20:00 or 07:00 the next
+clock (an `activeUntil` the clock skips on a spring-forward night is reached
+at the jump): with `09:00`–`18:00`, the period that holds 20:00 or 07:00 the next
 morning started at 18:00 that evening.
 
 ## What the person sees
