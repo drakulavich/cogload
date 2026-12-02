@@ -35,10 +35,16 @@ After this change:
    is armed, toast or not, so the decisions check cannot share it. The check
    runs at both of `warnIfOver`'s call sites (the end of `take` and
    `readAfterPrompt`), before it, so with 4 sessions and 12 decisions one
-   prompt shows the decisions toast first, then the sessions toast.
-5. `markPrompt` schedules the read two seconds after a prompt when either
-   latch is armed (`overToastAt` for 5 sessions, or `decisionsToastAt`); today
-   it checks only `overToastAt`.
+   prompt shows the decisions toast first, then the sessions toast. No read is
+   added after a prompt: the minute's reading lands inside the three minutes,
+   so the toast comes at most a minute late.
+5. The shared reading moves from `statusReading` to `liveReading`, the same
+   object with `decisions`. A session on the old plugin rewrites
+   `statusReading` without the field (`decodeStatus` keeps only the fields it
+   knows), and a new session would take that reading as fresh and stay silent
+   for as long as the old one keeps refreshing it. While both versions run, each
+   keeps its own reading: one more `cogload status` run a minute, as when
+   `reading` became `statusReading`. Nothing deletes `statusReading`.
 6. A reading whose `asOf` is older than 5 minutes (`STALE_MS`) warns about
    nothing. `decodeStatus` reads `decisions` the way it reads
    `activeSessions`: absent or not an integer, the field is null and the rest
@@ -69,8 +75,8 @@ hours: rare enough to stay a signal.
 
 ## Data and cost
 
-One integer field in the status line (about 15 bytes a reading) and one
-number in the shared store. No new transcript read: the `live` bucket is
+One integer field in the status line (about 15 bytes a reading), one number
+in the shared store, and the shared reading under a new key, about 265 bytes. No new transcript read: the `live` bucket is
 already built for `index`. The plugin reads the field from the reading it
 takes every minute.
 
@@ -89,5 +95,7 @@ takes every minute.
   - a fresh prompt with 4 active sessions, 12 decisions and both latches armed
     shows both toasts, the decisions toast first;
   - a prompt with 4 active sessions and 11 decisions, then a reading of 12 a
-    minute later, toasts the decisions warning.
+    minute later, toasts the decisions warning;
+  - an old session's `statusReading` without `decisions`, written just
+    before this session's minute, does not stop a reading of 12 from toasting.
 - `bun run check` passes.
