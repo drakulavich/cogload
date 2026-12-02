@@ -10,3 +10,4 @@ plugin/tsconfig.json
 plugin/.claude-plugin/types/
 # CocoIndex Code (ccc)
 /.cocoindex_code/
+.playwright-mcp/
