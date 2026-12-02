@@ -134,6 +134,7 @@ describe("each part below, at and above its norm", () => {
     ["parallel", { sessions: 5 }, 25, true],
     ["parallel", { sessions: 9 }, 25, true],
     // streak 10*(min/40), the streak running since the first prompt
+    ["streak", { streakFrom: ["12:59"] }, 0.3, false],
     ["streak", { streakFrom: ["12:30", "12:40", "12:50"] }, 7.5, false],
     ["streak", { streakFrom: ["12:20", "12:30", "12:40", "12:50"] }, 10, true],
     ["streak", { streakFrom: ["12:00", "12:10", "12:20", "12:30", "12:40", "12:50"] }, 10, true],
