@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { constants } from "node:buffer";
-import { chmod, mkdtemp, open, rm, utimes } from "node:fs/promises";
+import { chmod, cp, mkdtemp, open, readdir, rm, symlink, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { report } from "../../src/lib/report/index.ts";
@@ -69,6 +69,28 @@ describe("report", () => {
       ]);
       const days = await report({ projects: dir, to: "2026-09-14", days: 1 });
       expect(days[0]!.totals.prompts).toBe(1); // only restored.jsonl; old.jsonl has no in-window record
+    });
+  });
+
+  test("busy-week copied with every mtime in August still reads each day's prompts from the records", async () => {
+    await withTempDir(async (dir) => {
+      await cp(join(import.meta.dir, "../fixtures/busy-week/projects"), dir, { recursive: true });
+      const august = new Date("2026-08-01T00:00:00.000Z");
+      for (const f of await readdir(dir, { recursive: true })) if (f.endsWith(".jsonl")) await utimes(join(dir, f), august, august);
+      const days = await report({ projects: dir, to: "2026-09-20", days: 7 });
+      expect(days.map((d) => d.totals.prompts)).toEqual([202, 67, 0, 12, 30, 12, 0]);
+    });
+  });
+
+  test("a symlink loop under the projects root is skipped, and every other transcript still counts", async () => {
+    await withTempDir(async (dir) => {
+      await writeTree(dir, [
+        { path: "proj/a.jsonl", lines: [prompt("2026-09-14T13:00:00.000Z", A)], mtime: "2026-09-14T13:00:00.000Z" },
+        { path: "tangled/b.jsonl", lines: [prompt("2026-09-14T13:05:00.000Z", B)], mtime: "2026-09-14T13:05:00.000Z" },
+      ]);
+      await symlink(".", join(dir, "tangled/loop"));
+      const days = await report({ projects: dir, to: "2026-09-14", days: 1 });
+      expect(days[0]!.totals.prompts).toBe(2);
     });
   });
 
