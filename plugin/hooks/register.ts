@@ -3,7 +3,6 @@ import type { EngineInterface, Register } from "claude-code";
 
 import type { Level, Status } from "../types";
 import { type Hours, hoursOf, missingOf, offSince } from "./hours";
-import { keptAfter, weekStart } from "./week";
 
 const status = atom({ plugin: "cognitive-load", key: "status" } as const, null);
 const lastToast = atom({ plugin: "cognitive-load", key: "lastToast" } as const, 0);
@@ -159,6 +158,14 @@ const restUntil = async ($: EngineInterface, now: number): Promise<number | null
   return typeof until === "number" && now < until ? until : null;
 };
 
+// Monday 00:00 in local time, as the band shows clock times.
+const weekStart = (now: number): number => {
+  const d = new Date(now);
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return d.getTime();
+};
+
 const skipsThisWeek = async ($: EngineInterface, now: number): Promise<Override[]> => {
   const list = await $.store.get("overrides");
   const since = weekStart(now);
@@ -234,7 +241,7 @@ const startRestIfDue = async ($: EngineInterface, s: Status) => {
   if (friedAt !== null && !(await $.store.set("friedAt", now, { ifVersion: friedAt.version })).isSet) return;
   const until = now + s.restMin * 60_000;
   await $.store.set("restUntil", until);
-  await append($, "rests", newerThan(keptAfter(now)), now);
+  await append($, "rests", newerThan(weekStart(now) - 1), now);
   await toast($, `Rest until ${clockTime(until)}. Streak ${formatMinutes(s.streakMin)}, ${s.level} ${s.index}. Press Enter now to send when it ends.`);
 };
 
@@ -357,7 +364,7 @@ const sendQueued = async ($: EngineInterface) => {
     return;
   }
   const now = await $.clock.now();
-  await append($, "queueSends", newerThan(keptAfter(now)), now);
+  await append($, "queueSends", newerThan(weekStart(now) - 1), now);
   $.clock.after(0, () => void $.prompt.fill({ text: "", mode: "replace" }));
 };
 
