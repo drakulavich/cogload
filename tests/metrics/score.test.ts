@@ -98,12 +98,40 @@ test("a decision weighs three reports in supervision", async () => {
   expect(score).toMatchObject({ index: 7, parts: { pace: 0.8, supervision: 6 }, capped: [], top: "supervision" });
 });
 
-test("a part just under its norm is not capped", async () => {
+// 13:00, one prompt in session 1, `sessions` sessions in all (the others one reply of no tokens each),
+// `tokens` output tokens and a streak from `streakFrom` (a prompt every ten minutes before 13:00).
+const noonHour = async ({ sessions = 1, tokens = 0, streakFrom = [] as string[] }) => {
   const s = sid(1);
-  // 79 999 output tokens: reading 10*(79999/80000) shows as 10.0 and is still under the cap.
-  const lines = [prompt(at("13:00"), s), assistantText(at("13:00"), s, 79_999, nextRequestId())];
-  const score = (await reportDays([transcript(lines)], W))[0]!.buckets[13]!.score;
-  expect(score).toMatchObject({ index: 11, parts: { reading: 10 }, capped: [], top: "reading" });
+  const lines = [...streakFrom.map((t) => prompt(at(t), s)), prompt(at("13:00"), s)];
+  if (tokens > 0) lines.push(assistantText(at("13:00"), s, tokens, nextRequestId()));
+  const others = Array.from({ length: sessions - 1 }, (_, i) => transcript([assistantText(at("13:00"), sid(i + 2), 0, nextRequestId())], `p/${i + 2}.jsonl`));
+  return (await reportDays([transcript(lines, "p/1.jsonl"), ...others], W))[0]!.buckets[13]!.score!;
+};
+
+describe("each part below, at and above its norm", () => {
+  test.each([
+    // reading 10*(tokens/80000): 79 999 shows as 10.0 but is under the cap
+    ["reading", { tokens: 79_999 }, 10, false],
+    ["reading", { tokens: 80_000 }, 10, true],
+    ["reading", { tokens: 200_000 }, 10, true],
+    // parallel 25*((sessions-1)/4)
+    ["parallel", { sessions: 4 }, 18.8, false],
+    ["parallel", { sessions: 5 }, 25, true],
+    ["parallel", { sessions: 9 }, 25, true],
+    // streak 10*(min/40), the streak running since the first prompt
+    ["streak", { streakFrom: ["12:30", "12:40", "12:50"] }, 7.5, false],
+    ["streak", { streakFrom: ["12:20", "12:30", "12:40", "12:50"] }, 10, true],
+    ["streak", { streakFrom: ["12:00", "12:10", "12:20", "12:30", "12:40", "12:50"] }, 10, true],
+  ] as const)("%s with %o shows %d, capped: %p", async (part, hour, points, isCapped) => {
+    const score = await noonHour(hour);
+    expect([score.parts[part], score.capped.includes(part)]).toEqual([points, isCapped]);
+  });
+});
+
+test("two parts equally close to their weight: top is the heavier", async () => {
+  // Three sessions (parallel 2/4) and a 20-minute streak (20/40): both halfway, and parallel weighs more.
+  const score = await noonHour({ sessions: 3, streakFrom: ["12:40", "12:50"] });
+  expect(score).toMatchObject({ index: 18, capped: [], top: "parallel" });
 });
 
 test("the index rounds the unrounded sum, not the parts as shown", async () => {
