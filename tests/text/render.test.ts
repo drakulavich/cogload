@@ -2,15 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { renderDay, renderJson, renderWeek } from "../../src/lib/text/index.ts";
 import { report } from "../../src/lib/report/index.ts";
-import { streakFrom } from "../../src/lib/status/index.ts";
 import { reportDays } from "../helpers/days.ts";
 import { assistant, interrupt, mode, plan, prompt, question, reject, teammate, transcript } from "../helpers/transcript.ts";
-
-// The days `cogload day` and `cogload week` render: report() over the files, with the command's streak start when a clock is given.
-const daysOf = (files: Parameters<typeof reportDays>[0], to: string, days: number, iso?: string) => {
-  const now = iso ? new Date(iso) : undefined;
-  return reportDays(files, now ? { to, days, now, streakFrom: streakFrom(now) } : { to, days });
-};
 
 const projects = join(import.meta.dir, "../fixtures/busy-week/projects");
 const days = await report({ projects, to: "2026-09-20", days: 7 });
@@ -128,7 +121,7 @@ describe("week grid", () => {
   });
 
   test("the totals line uses the singular for exactly one", async () => {
-    const one = await daysOf([transcript([prompt("2026-09-14T13:00:00.000Z", "aaaaaaaa-1111-4111-8111-111111111111")])], "2026-09-14", 1);
+    const one = await reportDays([transcript([prompt("2026-09-14T13:00:00.000Z", "aaaaaaaa-1111-4111-8111-111111111111")])], { to: "2026-09-14", days: 1 });
     const totals = renderWeek(one, false).split("\n")[4]!;
     expect(totals).toMatch(/ active   1 prompt   0 reports   0 decisions   1 session at once$/);
   });
@@ -136,8 +129,6 @@ describe("week grid", () => {
   test("the totals line compacts counts from 10 000 up", async () => {
     // Mutation this pins: dropping formatCount from any of the four counts
     // (prompts, reports, decisions, sessions at once) in the totals line.
-    // 10 000 sessions, a file each, all in the 13:00 hour: a prompt, a
-    // subagent report and an interrupt apiece.
     const files = Array.from({ length: 10_000 }, (_, i) => {
       const sid = `aaaaaaaa-1111-4111-8111-${String(i).padStart(12, "0")}`;
       return transcript(
@@ -145,7 +136,7 @@ describe("week grid", () => {
         `p/${sid}.jsonl`,
       );
     });
-    const totals = renderWeek(await daysOf(files, "2026-09-20", 7), false).split("\n")[10];
+    const totals = renderWeek(await reportDays(files, { to: "2026-09-20", days: 7 }), false).split("\n")[10];
     expect(totals).toBe("  0h05 active   10k prompts   10k reports   10k decisions   10k sessions at once");
   }, 30_000);
 });
@@ -185,9 +176,9 @@ describe("day table", () => {
   test("an empty day that is still open ends with the snapshot time", async () => {
     // A quiet today needs "as of" too: otherwise a run at 09:00 and one at
     // 18:00 on an empty today would print the identical output.
-    const [open] = await daysOf([], "2026-09-14", 1, "2026-09-14T09:15:00.000Z");
+    const [open] = await reportDays([], { to: "2026-09-14", days: 1, now: new Date("2026-09-14T09:15:00.000Z") });
     expect(renderDay(open!, { explain: false, color: false }).split("\n").at(-1)).toBe("  as of 09:15, this hour is still running");
-    const [closed] = await daysOf([], "2026-09-14", 1);
+    const [closed] = await reportDays([], { to: "2026-09-14", days: 1 });
     expect(renderDay(closed!, { explain: false, color: false })).not.toContain("as of");
   });
 
@@ -228,7 +219,7 @@ describe("day table", () => {
       "a/s.jsonl",
     );
     const tb = transcript([mode(B, "auto"), prompt(at("13:06"), B), assistant(at("13:07"), B), teammate(at("13:08"), B)], "b/s.jsonl");
-    const [day] = await daysOf([ta, tb], "2026-09-14", 1);
+    const [day] = await reportDays([ta, tb], { to: "2026-09-14", days: 1 });
     const lines = renderDay(day!, { explain: false, color: false }).split("\n");
     expect(lines[0]).toBe("hour   index  level    sess  prompts  rep  intr  rej  quest  plan  mode  ctx-sw  streak  out-tok");
     expect(lines.length).toBe(2); // header + one row (13:00), no note
@@ -237,17 +228,17 @@ describe("day table", () => {
 
   test("a day taken today ends with the snapshot time; a closed day does not", async () => {
     const t = transcript([prompt("2026-09-14T13:00:00.000Z", "aaaaaaaa-1111-4111-8111-111111111111")]);
-    const [day] = await daysOf([t], "2026-09-14", 1, "2026-09-14T14:32:00.000Z");
+    const [day] = await reportDays([t], { to: "2026-09-14", days: 1, now: new Date("2026-09-14T14:32:00.000Z") });
     expect(renderDay(day!, { explain: false, color: false }).split("\n").at(-1)).toBe("  as of 14:32, this hour is still running");
     expect(renderWeek([day!], false).split("\n").at(-1)).toBe("  as of 14:32, this hour is still running");
-    const [closed] = await daysOf([t], "2026-09-14", 1);
+    const [closed] = await reportDays([t], { to: "2026-09-14", days: 1 });
     expect(renderDay(closed!, { explain: false, color: false })).not.toContain("as of");
     expect(renderWeek([closed!], false)).not.toContain("as of");
   });
 
   test("a week that runs past today still ends with today's snapshot time", async () => {
     const t = transcript([prompt("2026-09-14T13:00:00.000Z", "aaaaaaaa-1111-4111-8111-111111111111")]);
-    const days = await daysOf([t], "2026-09-15", 2, "2026-09-14T14:32:00.000Z");
+    const days = await reportDays([t], { to: "2026-09-15", days: 2, now: new Date("2026-09-14T14:32:00.000Z") });
     expect(renderWeek(days, false).split("\n").at(-1)).toBe("  as of 14:32, this hour is still running");
   });
 
@@ -327,7 +318,7 @@ describe("--explain: how far a capped part is over its norm", () => {
   test("no ratio, no legend", async () => {
     // One prompt: one session, a streak of 0 minutes, nothing at its cap.
     const t = transcript([prompt("2026-09-14T10:00:00.000Z", "aaaaaaaa-1111-4111-8111-111111111111")]);
-    const [day] = await daysOf([t], "2026-09-14", 1);
+    const [day] = await reportDays([t], { to: "2026-09-14", days: 1 });
     const text = renderDay(day!, { explain: true, color: false });
     expect(text.split("\n").length).toBe(3);
     expect(text).not.toContain("×");
