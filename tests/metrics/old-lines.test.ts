@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { analyze } from "../../src/lib/metrics/index.ts";
+import { cogloadDays } from "../helpers/cli.ts";
 import { assistant, assistantText, mode, prompt, question, reject, toolResult, transcript, withNestedTimestamp } from "../helpers/transcript.ts";
 
 // A long session's file holds its whole history, most of it older than the
@@ -11,7 +11,7 @@ const old = (hhmm: string) => `2026-09-13T${hhmm}:00.000Z`;
 const at = (hhmm: string) => `2026-09-14T${hhmm}:00.000Z`;
 
 describe("history older than the look-back", () => {
-  test("changes nothing the window reports", () => {
+  test("changes nothing the window reports", async () => {
     const recent = [
       prompt(old("22:30"), S), // look-back
       assistant(old("22:31"), S),
@@ -32,57 +32,65 @@ describe("history older than the look-back", () => {
       mode(S, "default"),
       prompt(old("20:59"), S),
     ];
-    expect(analyze([transcript([...history, ...recent])], W)).toEqual(analyze([transcript([mode(S, "default"), ...recent])], W));
-    expect(analyze([transcript(recent)], W)[0]!.buckets[0]!.streakMin).toBe(24); // 23:44 → 00:08: the look-back is read
+    expect(await cogloadDays([transcript([...history, ...recent])], W)).toEqual(await cogloadDays([transcript([mode(S, "default"), ...recent])], W));
+    expect((await cogloadDays([transcript(recent)], W))[0]!.buckets[0]!.streakMin).toBe(24); // 23:44 → 00:08: the look-back is read
   });
 
-  test("a question asked before the look-back is still answered inside the window", () => {
-    const day = analyze([transcript([prompt(old("19:00"), S), question(old("20:00"), S, "toolu_early"), toolResult(at("01:00"), S, "toolu_early")])], W)[0]!;
+  test("a question asked before the look-back is still answered inside the window", async () => {
+    const day = (
+      await cogloadDays([transcript([prompt(old("19:00"), S), question(old("20:00"), S, "toolu_early"), toolResult(at("01:00"), S, "toolu_early")])], W)
+    )[0]!;
     expect(day.buckets[1]!.activeMin).toBe(5); // the answer is the human's action
   });
 
-  test("a mode switch before the first timestamped record stays before the window", () => {
-    const day = analyze(
-      [
-        transcript([
-          mode(S, "default"),
-          mode(S, "plan"), // waits for the first timestamped record, 19:00
-          prompt(old("19:00"), S),
-          prompt(at("01:00"), S),
-        ]),
-      ],
-      W,
+  test("a mode switch before the first timestamped record stays before the window", async () => {
+    const day = (
+      await cogloadDays(
+        [
+          transcript([
+            mode(S, "default"),
+            mode(S, "plan"), // waits for the first timestamped record, 19:00
+            prompt(old("19:00"), S),
+            prompt(at("01:00"), S),
+          ]),
+        ],
+        W,
+      )
     )[0]!;
     expect(day.totals.modeSwitches).toBe(0);
   });
 
-  test("a mode set in old history is remembered, so repeating it is no switch", () => {
-    const day = analyze(
-      [
-        transcript([
-          mode(S, "default"),
-          prompt(old("19:00"), S),
-          mode(S, "plan"), // a switch at 19:00, before the window
-          prompt(at("01:00"), S),
-          mode(S, "plan"), // the same mode again: nothing
-          prompt(at("01:05"), S),
-        ]),
-      ],
-      W,
+  test("a mode set in old history is remembered, so repeating it is no switch", async () => {
+    const day = (
+      await cogloadDays(
+        [
+          transcript([
+            mode(S, "default"),
+            prompt(old("19:00"), S),
+            mode(S, "plan"), // a switch at 19:00, before the window
+            prompt(at("01:00"), S),
+            mode(S, "plan"), // the same mode again: nothing
+            prompt(at("01:05"), S),
+          ]),
+        ],
+        W,
+      )
     )[0]!;
     expect(day.totals.modeSwitches).toBe(0);
   });
 
-  test("an old response still reserves its requestId for token deduplication", () => {
-    const day = analyze(
-      [transcript([prompt(old("07:59"), S), assistantText(old("08:00"), S, 100, "req_repeated"), assistantText(at("01:00"), S, 100, "req_repeated")])],
-      W,
+  test("an old response still reserves its requestId for token deduplication", async () => {
+    const day = (
+      await cogloadDays(
+        [transcript([prompt(old("07:59"), S), assistantText(old("08:00"), S, 100, "req_repeated"), assistantText(at("01:00"), S, 100, "req_repeated")])],
+        W,
+      )
     )[0]!;
     expect(day.buckets[1]!.outputTokens).toBe(0);
   });
 
-  test("a record inside the window is read even when it carries an older time inside it", () => {
-    const day = analyze([transcript([prompt(old("19:00"), S), withNestedTimestamp(reject(at("01:00"), S), old("18:00"))])], W)[0]!;
+  test("a record inside the window is read even when it carries an older time inside it", async () => {
+    const day = (await cogloadDays([transcript([prompt(old("19:00"), S), withNestedTimestamp(reject(at("01:00"), S), old("18:00"))])], W))[0]!;
     expect(day.buckets[1]!.rejects).toBe(1);
   });
 });
