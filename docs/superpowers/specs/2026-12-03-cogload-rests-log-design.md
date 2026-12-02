@@ -149,6 +149,12 @@ status line.
 - The same test, a recorded week with no rest: with only the earliest line,
   start 09-06T09:00:00Z, the week from Mon 07/09 is `{ taken: 0, skipped: 0 }`,
   printed `0 0`, not `not recorded`.
+- The same test, in a zone ahead of UTC: with `TZ=Asia/Dubai` and a new log
+  of start 2026-09-06T22:00:00Z (local 09-07, the earliest line) and start
+  2026-09-13T21:00:00Z (local 09-14 01:00), `trend --days 21 --to 2026-09-20
+  --json` gives the week from 09-07 `null` and the week from 09-14
+  `{ taken: 1, skipped: 0 }`. A count by UTC date records the first and files
+  the second under 09-13.
 - The same test: with the log above and an empty `--projects` directory,
   `trend --days 21 --to 2026-09-20` prints `no activity from 2026-08-31 to
   2026-09-20` and no table, and `--json` still gives the three weeks' rests.
