@@ -44,7 +44,9 @@ After this change:
    holding it, may hold rests from before the update that the log never saw,
    so that week prints `not recorded` too, never a count that looks complete. With no
    log, or none readable, every week is `null` and the text table drops both
-   columns, so a cogload user without the plugin sees no change.
+   columns, so a cogload user without the plugin sees no change. A window
+   with no scored hour still prints only its `no activity` line, as today;
+   `--json` carries the weeks' rests there too.
 
 ## How the log is read
 
@@ -83,7 +85,10 @@ same instant a `start` sorts before a `lift`. Then:
   session writes only to the store. A rest it starts is missing from the log,
   and a skip of it made in a new session leaves a lift with no start within
   ten minutes, which the reader ignores. The count misses those rests until
-  every old session has ended; restarting the sessions ends it.
+  every old session has ended; restarting the sessions ends it. An old
+  session's lift never lands on another logged rest: both versions claim the
+  same `spent` in the shared store, so no second rest starts within ten
+  minutes of a first, and an unlogged start that close is the same rest.
 - **Claude Code quits between a rest's start and the write.** The rest is in
   the store, not the log. A skip of it after the restart is ignored as above.
 - **cogload is older than the plugin.** `cogload rest` is an unknown command,
@@ -130,27 +135,32 @@ status line.
 - `tests/cli/rests-cli.test.ts`, through the CLI only, with `TZ=UTC` (as in
   `trend-cli.test.ts`; the week of a line is its local date), `HOME` a
   temporary directory and `--projects` the busy-week fixture. It writes, in this order:
-  start 2026-09-06T09:00Z (the earliest line); start 09-07T09:00Z; start
-  09-10T11:00Z, lift 09-10T11:06Z; lift 09-15T10:05Z, start 09-15T10:00Z;
-  start 09-16T14:00:00Z, start 09-16T14:00:03Z; start 09-17T16:00Z, lift
-  09-17T16:30Z; lift 09-18T08:00Z, start 09-18T08:00Z. Then
+  start 2026-09-06T09:00:00Z (the earliest line); start 09-07T09:00:00Z; start
+  09-10T11:00:00Z, lift 09-10T11:06:00Z; lift 09-15T10:05:00Z, start 09-15T10:00:00Z;
+  start 09-16T14:00:00Z, start 09-16T14:00:03Z; start 09-17T16:00:00Z, lift
+  09-17T16:30:00Z; lift 09-18T08:00:00Z, start 09-18T08:00:00Z. Then
   `trend --days 21 --to 2026-09-20 --json` gives the weeks `null`, `{ taken: 1, skipped: 1 }` and `{ taken: 2, skipped: 2 }`,
   and the text table prints the three rows above. Writing the earliest line at
-  09-07T08:00Z instead makes the second week `null`.
+  09-07T08:00:00Z instead makes the second week `null`.
 - The same test, on weeks that are not Monday to Sunday: with the log above,
   `trend --days 9 --to 2026-09-18 --json` gives the 2-day block 09-10 to 09-11
   `{ taken: 0, skipped: 1 }` (the 09-10 rest) and the block 09-12 to 09-18
   `{ taken: 2, skipped: 2 }`. A count by Monday weeks fails here.
 - The same test, a recorded week with no rest: with only the earliest line,
-  start 09-06T09:00Z, the week from Mon 07/09 is `{ taken: 0, skipped: 0 }`,
+  start 09-06T09:00:00Z, the week from Mon 07/09 is `{ taken: 0, skipped: 0 }`,
   printed `0 0`, not `not recorded`.
+- The same test: with the log above and an empty `--projects` directory,
+  `trend --days 21 --to 2026-09-20` prints `no activity from 2026-08-31 to
+  2026-09-20` and no table, and `--json` still gives the three weeks' rests.
 - The same test: `trend` with no log prints the week table without `taken`
   and `skipped`; `rest start` with `--at yesterday`, `--at -x`, no `--at`, and
   `rest stop` exit 2; with `HOME` pointing at a file, `rest start` exits 1
   with `cannot write the rests log`, and stderr names no path.
 - `tests/rests/rests.test.ts`: a lift 9:59 after a start skips it and one at
   10:00 does not; a start 9:59 after another joins its rest and one at 10:00
-  starts a new one; start 10:00, lift 10:01, lift 10:02 is one skipped rest;
+  starts a new one; starts 10:00 and 10:09, then a lift at 10:11, is one
+  skipped rest (measured from the latest start, not the first); start 10:00,
+  lift 10:01, lift 10:02 is one skipped rest;
   a torn line and an unknown event are skipped.
 - `claude plugin test plugin`, its argv compared whole: a due rest runs
   `["cogload", "rest", "start", "--at", new Date(now).toISOString()]`; a skip
