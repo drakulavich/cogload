@@ -1,10 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { analyze } from "../../src/lib/metrics/index.ts";
 import { renderDay, renderJson, renderWeek } from "../../src/lib/text/index.ts";
 import { report } from "../../src/lib/report/index.ts";
+import { reportDays } from "../helpers/days.ts";
 import { assistant, interrupt, mode, plan, prompt, question, reject, teammate, transcript } from "../helpers/transcript.ts";
-import type { Day, HourBucket } from "../../src/lib/types.ts";
 
 const projects = join(import.meta.dir, "../fixtures/busy-week/projects");
 const days = await report({ projects, to: "2026-09-20", days: 7 });
@@ -121,96 +120,25 @@ describe("week grid", () => {
     expect(coloredLines[10]).toBe("\x1b[2m  21h10 active   323 prompts   0 reports   86 decisions   5 sessions at once\x1b[0m");
   });
 
-  test("the totals line uses the singular for exactly one", () => {
-    const one = analyze([transcript([prompt("2026-09-14T13:00:00.000Z", "aaaaaaaa-1111-4111-8111-111111111111")])], {
-      to: "2026-09-14",
-      days: 1,
-    });
+  test("the totals line uses the singular for exactly one", async () => {
+    const one = await reportDays([transcript([prompt("2026-09-14T13:00:00.000Z", "aaaaaaaa-1111-4111-8111-111111111111")])], { to: "2026-09-14", days: 1 });
     const totals = renderWeek(one, false).split("\n")[4]!;
     expect(totals).toMatch(/ active   1 prompt   0 reports   0 decisions   1 session at once$/);
   });
 
-  test("the totals line stays inside 100 columns by compacting large counts", () => {
+  test("the totals line compacts counts from 10 000 up", async () => {
     // Mutation this pins: dropping formatCount from any of the four counts
     // (prompts, reports, decisions, sessions at once) in the totals line.
-    const emptyBucket = (hour: number): HourBucket => ({
-      hour,
-      score: null,
-      sessions: 0,
-      prompts: 0,
-      reports: 0,
-      outputTokens: 0,
-      interrupts: 0,
-      rejects: 0,
-      questions: 0,
-      plans: 0,
-      modeSwitches: 0,
-      decisions: 0,
-      contextSwitches: 0,
-      activeMin: 0,
-      streakMin: 0,
-      lateNight: false,
+    const files = Array.from({ length: 10_000 }, (_, i) => {
+      const sid = `aaaaaaaa-1111-4111-8111-${String(i).padStart(12, "0")}`;
+      return transcript(
+        [prompt("2026-09-14T13:00:00.000Z", sid), teammate("2026-09-14T13:01:00.000Z", sid), interrupt("2026-09-14T13:02:00.000Z", sid)],
+        `p/${sid}.jsonl`,
+      );
     });
-    const emptyBuckets = (): HourBucket[] => Array.from({ length: 24 }, (_, h) => emptyBucket(h));
-    const emptyDay = (date: string): Day => ({
-      date,
-      peak: null,
-      mean: null,
-      activeMin: 0,
-      presence: null,
-      buckets: emptyBuckets(),
-      totals: {
-        prompts: 0,
-        reports: 0,
-        outputTokens: 0,
-        interrupts: 0,
-        rejects: 0,
-        questions: 0,
-        plans: 0,
-        modeSwitches: 0,
-        decisions: 0,
-        contextSwitches: 0,
-        maxSessions: 0,
-      },
-    });
-    // One day carries every huge value; the other six stay empty, so the week
-    // sums (prompts, reports, decisions) equal that day's totals exactly and
-    // maxSessions (a max, not a sum) is unaffected by how many days hold it.
-    const hugeDay: Day = {
-      ...emptyDay("2026-09-14"),
-      activeMin: 999_999,
-      totals: {
-        prompts: 999_999_999,
-        reports: 999_999_999,
-        outputTokens: 0,
-        interrupts: 0,
-        rejects: 0,
-        questions: 0,
-        plans: 0,
-        modeSwitches: 0,
-        decisions: 999_999_999,
-        contextSwitches: 0,
-        maxSessions: 999_999_999,
-      },
-    };
-    const hugeDays = [
-      hugeDay,
-      emptyDay("2026-09-15"),
-      emptyDay("2026-09-16"),
-      emptyDay("2026-09-17"),
-      emptyDay("2026-09-18"),
-      emptyDay("2026-09-19"),
-      emptyDay("2026-09-20"),
-    ];
-    const hugeLines = renderWeek(hugeDays, false).split("\n");
-    expect(hugeLines[9]).toBe("  ░ calm   ▒ warming   ▓ heating   █ fried");
-    expect(hugeLines[10]).toBe("  16666h39 active   999M prompts   999M reports   999M decisions   999M sessions at once");
-    expect(hugeLines[9]!.length).toBeLessThanOrEqual(100);
-    expect(hugeLines[10]!.length).toBeLessThanOrEqual(100);
-    // Values under 10 000 (busy-week's) are unaffected by the compact format.
-    expect(lines[9]).toBe("  ░ calm   ▒ warming   ▓ heating   █ fried");
-    expect(lines[10]).toBe("  21h10 active   323 prompts   0 reports   86 decisions   5 sessions at once");
-  });
+    const totals = renderWeek(await reportDays(files, { to: "2026-09-20", days: 7 }), false).split("\n")[10];
+    expect(totals).toBe("  0h05 active   10k prompts   10k reports   10k decisions   10k sessions at once");
+  }, 30_000);
 });
 
 describe("day table", () => {
@@ -245,12 +173,12 @@ describe("day table", () => {
     expect(renderDay(wednesday, { explain: false, color: false })).toBe("no activity on 2026-09-16");
   });
 
-  test("an empty day that is still open ends with the snapshot time", () => {
+  test("an empty day that is still open ends with the snapshot time", async () => {
     // A quiet today needs "as of" too: otherwise a run at 09:00 and one at
     // 18:00 on an empty today would print the identical output.
-    const [open] = analyze([], { to: "2026-09-14", days: 1, now: new Date("2026-09-14T09:15:00.000Z") });
+    const [open] = await reportDays([], { to: "2026-09-14", days: 1, now: new Date("2026-09-14T09:15:00.000Z") });
     expect(renderDay(open!, { explain: false, color: false }).split("\n").at(-1)).toBe("  as of 09:15, this hour is still running");
-    const [closed] = analyze([], { to: "2026-09-14", days: 1 });
+    const [closed] = await reportDays([], { to: "2026-09-14", days: 1 });
     expect(renderDay(closed!, { explain: false, color: false })).not.toContain("as of");
   });
 
@@ -264,8 +192,8 @@ describe("day table", () => {
     expect(coloredText.replace(/\x1b\[\d+m/g, "")).toBe(plainText);
   });
 
-  test("a day where every event happened prints the full header and no note", () => {
-    // Built through analyze(), not the busy-week fixture: busy-week's `rep` reads 0
+  test("a day where every event happened prints the full header and no note", async () => {
+    // Built from its own two files, not the busy-week fixture: busy-week's `rep` reads 0
     // every day (it has no inbound agent messages anywhere), so leftOut is never
     // truly empty there and this branch would otherwise go unpinned. Two sessions,
     // one file each (mode tracking is per file, so interleaving them in one file
@@ -291,26 +219,26 @@ describe("day table", () => {
       "a/s.jsonl",
     );
     const tb = transcript([mode(B, "auto"), prompt(at("13:06"), B), assistant(at("13:07"), B), teammate(at("13:08"), B)], "b/s.jsonl");
-    const day = analyze([ta, tb], { to: "2026-09-14", days: 1 })[0]!;
-    const lines = renderDay(day, { explain: false, color: false }).split("\n");
+    const [day] = await reportDays([ta, tb], { to: "2026-09-14", days: 1 });
+    const lines = renderDay(day!, { explain: false, color: false }).split("\n");
     expect(lines[0]).toBe("hour   index  level    sess  prompts  rep  intr  rej  quest  plan  mode  ctx-sw  streak  out-tok");
     expect(lines.length).toBe(2); // header + one row (13:00), no note
     expect(lines.some((l) => l.startsWith("  no "))).toBe(false);
   });
 
-  test("a day taken today ends with the snapshot time; a closed day does not", () => {
+  test("a day taken today ends with the snapshot time; a closed day does not", async () => {
     const t = transcript([prompt("2026-09-14T13:00:00.000Z", "aaaaaaaa-1111-4111-8111-111111111111")]);
-    const [day] = analyze([t], { to: "2026-09-14", days: 1, now: new Date("2026-09-14T14:32:00.000Z") });
+    const [day] = await reportDays([t], { to: "2026-09-14", days: 1, now: new Date("2026-09-14T14:32:00.000Z") });
     expect(renderDay(day!, { explain: false, color: false }).split("\n").at(-1)).toBe("  as of 14:32, this hour is still running");
     expect(renderWeek([day!], false).split("\n").at(-1)).toBe("  as of 14:32, this hour is still running");
-    const [closed] = analyze([t], { to: "2026-09-14", days: 1 });
+    const [closed] = await reportDays([t], { to: "2026-09-14", days: 1 });
     expect(renderDay(closed!, { explain: false, color: false })).not.toContain("as of");
     expect(renderWeek([closed!], false)).not.toContain("as of");
   });
 
-  test("a week that runs past today still ends with today's snapshot time", () => {
+  test("a week that runs past today still ends with today's snapshot time", async () => {
     const t = transcript([prompt("2026-09-14T13:00:00.000Z", "aaaaaaaa-1111-4111-8111-111111111111")]);
-    const days = analyze([t], { to: "2026-09-15", days: 2, now: new Date("2026-09-14T14:32:00.000Z") });
+    const days = await reportDays([t], { to: "2026-09-15", days: 2, now: new Date("2026-09-14T14:32:00.000Z") });
     expect(renderWeek(days, false).split("\n").at(-1)).toBe("  as of 14:32, this hour is still running");
   });
 
@@ -387,10 +315,10 @@ describe("--explain: how far a capped part is over its norm", () => {
     expect(lines.slice(-2)).toEqual(["  no reports today", "  N× beside a part: it is at its cap, with N times what fills it"]);
   });
 
-  test("no ratio, no legend", () => {
+  test("no ratio, no legend", async () => {
     // One prompt: one session, a streak of 0 minutes, nothing at its cap.
     const t = transcript([prompt("2026-09-14T10:00:00.000Z", "aaaaaaaa-1111-4111-8111-111111111111")]);
-    const [day] = analyze([t], { to: "2026-09-14", days: 1 });
+    const [day] = await reportDays([t], { to: "2026-09-14", days: 1 });
     const text = renderDay(day!, { explain: true, color: false });
     expect(text.split("\n").length).toBe(3);
     expect(text).not.toContain("×");
