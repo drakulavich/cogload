@@ -27,7 +27,7 @@ After this change:
    usual, and the first one shows a toast once.
 3. After the wrap-up, and until `activeFrom`, a typed prompt is held: it goes
    back into the box with the way out. A `skip:` line lifts the hold for 60
-   minutes and spends one of the week's five skips.
+   minutes and spends one of the off hours' own five skips a week.
 4. The band says which of the three it is.
 
 ## Times
@@ -68,7 +68,7 @@ A held prompt, which goes back into the box (the same `drop` a rest uses for a
 prompt with an attachment):
 
 ```
-Off hours until 09:00. Your prompt is back in the box: to send it, add "skip: <reason>" as its last line. 3 skips left.
+Off hours until 09:00. Your prompt is back in the box: to send it, add "skip: <reason>" as its last line. 3 off-hours skips left.
 ```
 
 The band, in place of the `rest at` or `today` part, at every width as a rest
@@ -85,34 +85,43 @@ reading in the last sixty minutes, as today.
 
 ## The skip
 
-The skip line is the one the rest takes, and the skip handling in
-`prompt.submit`, which today runs only while a rest does, runs in off hours
-too: first or last line, `skip:` or
-`override:`, a reason of three words or more, the same refusals (`SHORT`,
-`EMPTY`). In off hours it sets `offLiftedUntil` to now plus 60 minutes and
-adds `{ at, reason }` to a new key, `offSkips`, not to `overrides`: `/cogload`
-counts every `overrides` entry after a rest as a skipped rest, and a session on
-the old code reads that list too. The week's five count both lists together.
-If a rest also runs, the one skip lifts both, goes to `overrides` only, and is
-counted once. A skip line sent alone goes to Claude with the
-`LIFTED` note, as today.
+The skip line has the rest's form: first or last line, `skip:` or `override:`,
+a reason of three words or more, refused with `SHORT` when shorter. The skip
+handling in `prompt.submit`, which today runs only while a rest does, also runs
+in off hours with no rest running. There the skip is the off hours' own:
+
+- It sets `offLiftedUntil` to now plus 60 minutes and adds `{ at, reason }` to a
+  new key, `offSkips`. It never touches `overrides`, so the rest's five, the
+  `/cogload` week line and every session still on the old code see exactly
+  what they see today.
+- The off hours have their own five a calendar week, from Monday 00:00 local
+  time. With five spent the skip lifts nothing and the prompt comes back with
+  `No off-hours skips left until Monday: 5 this week. Your prompt is back in the box.`
+- Sent alone, the line goes to Claude with its own note:
+  `The person just lifted their off hours for an hour with this skip line, and nothing else was sent. Reply with one short line saying active hours are lifted until <HH:MM>.`
+
+A lift holds only within the off period it was granted in. It ends at
+`offLiftedUntil` or when the active hours begin, whichever comes first. The lift
+started 60 minutes before `offLiftedUntil`; after a reload with other hours, a
+lift that started before the current off period began does not count. No new
+data: the start is derived from `offLiftedUntil`.
 
 When the lift ends and it is still off hours, the next typed prompt is held
-again; a lift that runs into the active hours simply ends. A prompt from Remote
-Control (`bridge`) in off hours goes through with a note that makes Claude begin
-its reply by saying it went past the active hours, as during a rest. Answers to
-Claude's questions, slash commands, a running turn and prompts from other
-sessions, notifications or scheduled tasks are never held (`HELD` stays
-`composer` and `bridge`).
+again. A prompt from Remote Control (`bridge`) in off hours goes through with a
+note that makes Claude begin its reply by saying it went past the active hours,
+as during a rest. Answers to Claude's questions, slash commands, a running turn
+and prompts from other sessions, notifications or scheduled tasks are never
+held (`HELD` stays `composer` and `bridge`).
 
 ## A rest in off hours
 
 While a rest runs, the rest decides, as today: a typed prompt is queued and
 sent when the rest ends, a prompt with an attachment comes back with the rest's
-text, and a phone prompt carries the rest's note. Off hours apply only when no
-rest runs, so a prompt the rest queued at 20:00 is sent at the rest's end even
-in off hours: the person pressed Enter on it before. One skip clears the rest
-and sets the 60-minute lift, counted once.
+text, a phone prompt carries the rest's note, and a skip line lifts the rest
+from the rest's five in `overrides`. Off hours apply only when no rest runs, so
+a prompt the rest queued at 20:00 is sent at the rest's end even in off hours:
+the person pressed Enter on it before. A skip during the rest does not lift the
+off hours: the next prompt after the rest is held, and needs its own skip.
 
 ## Data and cost
 
@@ -121,8 +130,8 @@ and sets the 60-minute lift, counted once.
 | `settings.json`, `pluginConfigs["cognitive-load"].options` | `activeFrom`, `activeUntil`, only when the person changes them | two strings of up to 5 characters |
 | plugin store, new key `offLiftedUntil` | when the current lift ends, ms | one number |
 | plugin store, new key `offWarnedAt` | when the wrap-up toast last showed, ms | one number |
-| plugin store, new key `offSkips` | `{ at, reason }` per off-hours skip, this week's only | as `overrides` |
-| plugin store, `overrides` | rest skips only | as today |
+| plugin store, new key `offSkips` | `{ at, reason }` per off-hours skip, this week's only | at most five entries, as `overrides` |
+| plugin store, `overrides` | unchanged: rest skips only | as today |
 
 The new keys never change type (CLAUDE.md, store keys). A session started
 before the update runs the old code and neither reads nor writes them; it does
@@ -156,24 +165,28 @@ Cases 1 to 10 and 12 to 14 fail on main; 11 passes there and fails if the code i
 2. 18:00: the first typed prompt goes and raises the wrap-up toast; a second at
    18:10 raises none.
 3. 18:15: the band reads `wrap up, prompts wait from 18:30`.
-4. 18:30: a typed prompt is dropped with the held text and `5 skips left`.
+4. 18:30: a typed prompt is dropped with the held text and `5 off-hours skips left`.
 5. 08:59 next day: held; 09:00: goes.
 6. Set to 10:00–17:30: 17:45 is in the wrap-up, 18:00 is held.
 7. 20:00: `skip: finishing the release notes` sends the prompt, adds an
-   override, and the band reads `off hours, lifted until 21:00`; 21:00 holds
-   again.
-8. A skip with two words is refused with `SHORT`; with five spent, `EMPTY`.
-9. A rest running at 20:00: a typed prompt is queued as today, and a skip
-   lifts both, one override recorded.
+   `offSkips` entry and none to `overrides`, and the band reads
+   `off hours, lifted until 21:00`; 21:00 holds again. Sent alone, the line goes
+   with the off-hours note, not `LIFTED`.
+8. A skip with two words is refused with `SHORT`; with five `offSkips` this
+   week, the off-hours refusal, while `overrides` still allows a rest skip.
+9. A rest running at 20:00: a typed prompt is queued as today; a skip lifts the
+   rest, adds to `overrides`, and the next prompt after it is held.
 10. A `bridge` prompt at 20:00 goes with the off-hours note.
 11. `activeUntil` set to `off`, and `18:00`/`09:00`: at 20:00 every prompt goes
     and no toast shows.
 12. `offWarnedAt` at 18:05 yesterday: today at 18:00 the toast shows again;
     a second session at 18:10 shows none.
 13. A skip at 08:30 lifts until 09:30; at 09:30 a typed prompt goes, as the
-    active hours have begun.
-14. One rest, then two off-hours skips: `/cogload` reads `1 rest taken`, `2
-    skipped` and `2 skips left`.
+    active hours have begun. The same skip, then a reload at 09:05 with
+    07:00–08:30: the off period began at 09:00, after the lift started, so the
+    prompt is held.
+14. One rest, then two off-hours skips: `/cogload` reads
+    `This week: 1 rest taken, 5 skips left.`, as without them.
 
 ## Definition of Done
 
