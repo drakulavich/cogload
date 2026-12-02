@@ -42,9 +42,9 @@ other value before the plugin loads (Claude Code 2.1.271 or later).
 | 18:00–18:29 | wrap-up | goes; the first one in this wrap-up raises the toast |
 | 18:30–08:59 | off | held, unless lifted |
 
-The wrap-up is the 30 minutes after `activeUntil`, ending early if
-`activeFrom` comes first (an end at 23:50 and a start at 00:10). Before `activeFrom` there is no wrap-up: the
-morning is off until the start.
+The wrap-up is the 30 minutes after `activeUntil`. Since the start is earlier
+than the end, the latest wrap-up, 23:30 to 00:00, never reaches the next start.
+Before `activeFrom` there is no wrap-up: the morning is off until the start.
 
 `off` in either field turns the feature off; so does a start that is not
 earlier than the end (`18:00` and `09:00`). Both leave the plugin as it is
@@ -52,8 +52,11 @@ today, without a toast.
 
 ## What the person sees
 
-Wrap-up toast, once per wrap-up. It is also how a person learns the defaults
-are on after the update:
+Wrap-up toast, once per wrap-up: a typed prompt in the wrap-up raises it when
+`offWarnedAt` is missing or earlier than this wrap-up's start (today's
+`activeUntil`), and sets `offWarnedAt` to now. Every session shares the key, so
+one toast covers them all. It is also how a person learns the defaults are on
+after the update:
 
 ```
 Active hours ended at 18:00. Wrap up: from 18:30 prompts wait until 09:00. Change them in /config.
@@ -80,19 +83,31 @@ reading in the last sixty minutes, as today.
 
 ## The skip
 
-The skip line is the one the rest takes: first or last line, `skip:` or
+The skip line is the one the rest takes, and the skip handling in
+`prompt.submit`, which today runs only while a rest does, runs in off hours
+too: first or last line, `skip:` or
 `override:`, a reason of three words or more, five a calendar week, the same
 `overrides` list, the same refusals (`SHORT`, `EMPTY`). In off hours it sets
 `offLiftedUntil` to now plus 60 minutes. If a rest also runs, the one skip
 lifts both and is counted once. A skip line sent alone goes to Claude with the
 `LIFTED` note, as today.
 
-After the lift ends, the next typed prompt is held again. A prompt from Remote
+When the lift ends and it is still off hours, the next typed prompt is held
+again; a lift that runs into the active hours simply ends. A prompt from Remote
 Control (`bridge`) in off hours goes through with a note that makes Claude begin
 its reply by saying it went past the active hours, as during a rest. Answers to
 Claude's questions, slash commands, a running turn and prompts from other
 sessions, notifications or scheduled tasks are never held (`HELD` stays
 `composer` and `bridge`).
+
+## A rest in off hours
+
+While a rest runs, the rest decides, as today: a typed prompt is queued and
+sent when the rest ends, a prompt with an attachment comes back with the rest's
+text, and a phone prompt carries the rest's note. Off hours apply only when no
+rest runs, so a prompt the rest queued at 20:00 is sent at the rest's end even
+in off hours: the person pressed Enter on it before. One skip clears the rest
+and sets the 60-minute lift, counted once.
 
 ## Data and cost
 
@@ -106,8 +121,9 @@ sessions, notifications or scheduled tasks are never held (`HELD` stays
 The new keys never change type (CLAUDE.md, store keys). A session started
 before the update runs the old code and neither reads nor writes them; it does
 not hold off-hours prompts, which is the old behaviour. No change to
-`cogload status` or the CLI. No message text is kept beyond what the skip
-already keeps.
+`cogload status` or the CLI. An off-hours hold keeps no text: the prompt goes
+back into the box, and nothing is added to the session's `held` list, so a
+skip line sent alone after it brings back only what a rest held.
 
 ## Not in scope
 
@@ -125,7 +141,7 @@ already keeps.
 
 `claude plugin test plugin`, `plugin/tests/register.test.ts`, with the test
 runner's `userConfig` values (left out, the manifest's defaults) and `$.clock`.
-Cases 1 to 10 fail on main; 11 passes there and fails if the code ignores
+Cases 1 to 10, 12 and 13 fail on main; 11 passes there and fails if the code ignores
 `off` or the order of the two times:
 
 1. No `userConfig` given, 12:00: a typed prompt goes, no wrap-up toast, the
@@ -136,15 +152,20 @@ Cases 1 to 10 fail on main; 11 passes there and fails if the code ignores
 3. 18:15: the band reads `wrap up, prompts wait from 18:30`.
 4. 18:30: a typed prompt is dropped with the held text and `5 skips left`.
 5. 08:59 next day: held; 09:00: goes.
-6. Set to 10:00–17:20: 17:45 is in the wrap-up, 17:50 is held.
+6. Set to 10:00–17:30: 17:45 is in the wrap-up, 18:00 is held.
 7. 20:00: `skip: finishing the release notes` sends the prompt, adds an
    override, and the band reads `off hours, lifted until 21:00`; 21:00 holds
    again.
 8. A skip with two words is refused with `SHORT`; with five spent, `EMPTY`.
-9. A rest running at 20:00: a skip lifts both, one override recorded.
+9. A rest running at 20:00: a typed prompt is queued as today, and a skip
+   lifts both, one override recorded.
 10. A `bridge` prompt at 20:00 goes with the off-hours note.
 11. `activeUntil` set to `off`, and `18:00`/`09:00`: at 20:00 every prompt goes
     and no toast shows.
+12. `offWarnedAt` at 18:05 yesterday: today at 18:00 the toast shows again;
+    a second session at 18:10 shows none.
+13. A skip at 08:30 lifts until 09:30; at 09:30 a typed prompt goes, as the
+    active hours have begun.
 
 ## Definition of Done
 
@@ -156,7 +177,7 @@ Run on main at `ec76d53`:
 | `jq -c '.userConfig // {} \| map_values(.options \| length)' plugin/.claude-plugin/plugin.json` | `{}` | `{"activeFrom":49,"activeUntil":49}` |
 | `git grep -c -E 'offLiftedUntil\|offWarnedAt' -- plugin/hooks/register.ts` | no match | 2 or more |
 | `claude plugin validate plugin` | passes | passes |
-| `claude plugin test plugin` | 216 pass, 0 fail | passes, with cases 1 to 11 |
+| `claude plugin test plugin` | 216 pass, 0 fail | passes, with cases 1 to 13 |
 | `bun run check` | fails here only on formatting 8 gitignored `.playwright-mcp` files; CI passes | passes in CI |
 
 - In an interactive `claude --plugin-dir plugin`, `/config` offers the 49
