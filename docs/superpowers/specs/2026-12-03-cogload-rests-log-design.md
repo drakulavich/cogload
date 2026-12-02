@@ -159,8 +159,10 @@ status line.
   `trend --days 21 --to 2026-09-20` prints `no activity from 2026-08-31 to
   2026-09-20` and no table, and `--json` still gives the three weeks' rests.
 - The same test: `trend` with no log prints the week table without `taken`
-  and `skipped`; `rest start` with `--at yesterday`, `--at -x`, no `--at`, and
-  `rest stop` exit 2; with `HOME` pointing at a file, `rest start` exits 1
+  and `skipped`; `rest start` with `--at yesterday`, `--at -x`,
+  `--at 2026-02-30T10:00:00Z` (Bun's `Date.parse` takes it as 2 March), no
+  `--at`, and `rest stop` exit 2 and leave no log; `--at /private/example`
+  exits 2 and stderr holds neither the value nor a `/`; with `HOME` pointing at a file, `rest start` exits 1
   with `cannot write the rests log`, and stderr names no path.
 - `tests/rests/rests.test.ts`: a lift 9:59 after a start skips it and one at
   10:00 does not; a start 9:59 after another joins its rest and one at 10:00
