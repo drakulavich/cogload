@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { cardData, sentenceText } from "../../src/lib/card/index.ts";
 import { report } from "../../src/lib/report/index.ts";
-import { analyze } from "../../src/lib/metrics/index.ts";
+import { reportDays } from "../helpers/days.ts";
 import { prompt, transcript } from "../helpers/transcript.ts";
 
 // The 7-day fixture seen through the card's default 14-day window ending on the
@@ -73,14 +73,13 @@ describe("the longest streak on the card is exact", () => {
   const lines = [];
   for (let m = 0; m <= 90; m += 5) lines.push(prompt(new Date(Date.UTC(2026, 8, 14, 8, 30 + m)).toISOString(), A));
   lines.push(prompt("2026-09-14T10:50:00.000Z", A));
-  const day = analyze([transcript(lines)], { to: "2026-09-14", days: 1 });
-  const c = cardData(day, { days: 1 })!;
+  const runCard = reportDays([transcript(lines)], { to: "2026-09-14", days: 1 }).then((days) => cardData(days, { days: 1 })!);
 
-  test("the highlight reads the whole run, not the hour it started in", () => {
-    expect(c.highlights[0]).toEqual({ key: "longestStreak", value: "1h30m", caption: "longest streak" });
+  test("the highlight reads the whole run, not the hour it started in", async () => {
+    expect((await runCard).highlights[0]).toEqual({ key: "longestStreak", value: "1h30m", caption: "longest streak" });
   });
 
-  test("the sentence carries the same figure", () => {
-    expect(sentenceText(c.sentence)).toContain("Longest streak 1h30m without a break");
+  test("the sentence carries the same figure", async () => {
+    expect(sentenceText((await runCard).sentence)).toContain("Longest streak 1h30m without a break");
   });
 });

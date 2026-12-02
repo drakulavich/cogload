@@ -12,7 +12,7 @@ export const MAX_STREAK_MIN = 1500;
 const LATE_HOURS = new Set([23, 0, 1, 2, 3, 4, 5]);
 
 // Not localeCompare: a result must not depend on the locale.
-export const compareStrings = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+const compareStrings = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 const pad2 = (n: number) => String(n).padStart(2, "0");
 export const localDate = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 const parseDate = (s: string): Date => {
