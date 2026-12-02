@@ -303,6 +303,7 @@ describe("reading", () => {
     await start($);
     await turnOnly($);
     await turn($);
+    expect(await band($)).toBe(`● Warming · 5 sessions · rest at ${hm(REST_1541)}`);
     finishFirst({ exitCode: 0, stdout: recorded("2026-09-18T15:04:30.000Z") });
     await clock.advance(0);
     expect(await band($)).toBe(`● Calm · 4 sessions · rest at ${hm(REST_1541)}`);
@@ -492,6 +493,23 @@ describe("rest", () => {
     expect(await typed($, "next")).toEqual(DROP(NOW + REST_MS));
   });
 
+  // cogload's streak reaches 40 minutes at restAt; these move restAt away from it.
+  test("a rest starts when asOf reaches restAt on a 20-minute streak", async ($, on) => {
+    engine(on, [edited(CALM_20, { restAt: CALM_20 })]);
+    await clock.set(Date.parse(CALM_20));
+    await start($);
+    expect(await typed($, "next")).toEqual(DROP(NOW + REST_MS));
+  });
+
+  test("a rest does not start a minute before restAt on a 45-minute streak", async ($, on) => {
+    const toasts: string[] = [];
+    engine(on, [edited(CALM_45, { restAt: "2026-09-14T09:45:30.000Z" })], [], toasts, { welcomed: true });
+    await clock.set(Date.parse(CALM_45));
+    await start($);
+    expect(await typed($, "next")).toEqual({ text: "next" });
+    expect(toasts).toEqual([]);
+  });
+
   test("a rest does not start a minute before restAt", async ($, on) => {
     const toasts: string[] = [];
     engine(on, [read("2026-09-14T09:39:00.000Z")], [], toasts, { welcomed: true });
@@ -609,11 +627,12 @@ describe("rest", () => {
     expect(await typed($, "next task")).toEqual({ text: "next task" });
   });
 
-  test("a Fried hour rests once: the streak's minutes inside the hour pass", async ($, on) => {
+  test("a Fried hour rests once: the next streak inside the hour passes", async ($, on) => {
     const toasts: string[] = [];
-    engine(on, [live(WARMING_10, { level: "Fried" })], [], toasts, { welcomed: true });
+    engine(on, [live(FIRST_DUE, { level: "Fried" })], [], toasts, { welcomed: true });
     await start($);
-    await clock.advance(12 * 60_000);
+    await clock.set(Date.parse("2026-09-21T10:05:30.000Z"));
+    expect(JSON.parse(recorded("2026-09-21T10:05:30.000Z")).restAt).toBe("2026-09-21T10:40:00.000Z");
     expect(toasts).toHaveLength(1);
     expect(await typed($, "next")).toEqual({ text: "next" });
   });
