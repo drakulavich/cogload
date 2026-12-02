@@ -1,156 +1,192 @@
-import { describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { levelOf, overOf, score } from "../../src/lib/metrics/index.ts";
+import { overOf } from "../../src/lib/metrics/index.ts";
 import { report } from "../../src/lib/report/index.ts";
-import type { Level, Metrics } from "../../src/lib/types.ts";
+import { reportDays } from "../helpers/days.ts";
+import { assistantText, interrupt, nextRequestId, prompt, teammate, transcript } from "../helpers/transcript.ts";
+import type { Day } from "../../src/lib/types.ts";
 
-const base: Metrics = {
-  sessions: 1,
-  prompts: 0,
-  reports: 0,
-  outputTokens: 0,
-  interrupts: 0,
-  rejects: 0,
-  questions: 0,
-  plans: 0,
-  modeSwitches: 0,
-  decisions: 0,
-  contextSwitches: 0,
-  activeMin: 5,
-  streakMin: 0,
-  lateNight: false,
+const projects = join(import.meta.dir, "../fixtures/busy-week/projects");
+
+describe("the busy week's scores", () => {
+  let days: Day[];
+  beforeAll(async () => {
+    days = await report({ projects, to: "2026-09-20", days: 7 });
+  });
+  const hour = (date: string, h: number) => days.find((d) => d.date === date)!.buckets[h]!.score;
+
+  test.each([
+    // One session, 6 prompts, a 50-minute streak: pace 15*(6/20) = 4.5, reading 10*(600/80000), streak capped.
+    ["2026-09-14", 9, 15, "Calm", { parallel: 0, pace: 4.5, supervision: 0, reading: 0.1, streak: 10, late: 0 }, ["streak"], "streak"],
+    ["2026-09-14", 11, 15, "Calm", { parallel: 0, pace: 5.3, supervision: 0, reading: 0.1, streak: 10, late: 0 }, ["streak"], "streak"],
+    // Five sessions: 55 prompts, 25 decisions and 54 switches, 55k output tokens.
+    [
+      "2026-09-14",
+      12,
+      87,
+      "Fried",
+      { parallel: 25, pace: 15, supervision: 30, reading: 6.9, streak: 10, late: 0 },
+      ["supervision", "parallel", "pace", "streak"],
+      "supervision",
+    ],
+    // The same calm hour at 23:00 adds the late part.
+    ["2026-09-14", 23, 25, "Calm", { parallel: 0, pace: 4.5, supervision: 0, reading: 0.1, streak: 10, late: 10 }, ["streak", "late"], "streak"],
+    // Two sessions, 12 prompts and 11 switches.
+    ["2026-09-15", 14, 33, "Warming", { parallel: 6.3, pace: 9, supervision: 7.3, reading: 0.2, streak: 10, late: 0 }, ["streak"], "streak"],
+    // Five sessions, 30 prompts, 11 decisions, 29 switches, a 29-minute streak.
+    [
+      "2026-09-18",
+      15,
+      81,
+      "Heating",
+      { parallel: 25, pace: 15, supervision: 30, reading: 3.8, streak: 7.3, late: 0 },
+      ["supervision", "parallel", "pace"],
+      "supervision",
+    ],
+  ] as const)("%s %i:00 scores %i, %s", (date, h, index, level, parts, capped, top) => {
+    expect(hour(date, h)).toEqual({ index, level, parts, capped: [...capped], top });
+  });
+
+  test("an hour with no session has no score", () => {
+    expect(hour("2026-09-14", 8)).toBeNull();
+    expect(days.flatMap((d) => d.buckets).filter((b) => b.score !== null)).toHaveLength(22);
+  });
+});
+
+const sid = (n: number) => `${String(n).repeat(8)}-1111-4111-8111-111111111111`;
+const at = (hhmm: string) => `2026-09-14T${hhmm}:00.000Z`;
+const times = (n: number, line: () => string) => Array.from({ length: n }, line);
+const W = { to: "2026-09-14", days: 1 };
+
+// 23:00 with a 40-minute streak (a prompt every ten minutes since 22:20) and the late part: 10 + 10 points
+// before the hour's own prompts. `others` sessions each add one reply of no tokens, so they count as
+// sessions without prompts or switches of their own.
+const lateHour = async ({
+  prompts,
+  others = 0,
+  interrupts = 0,
+  reports = 0,
+  tokens = 0,
+}: {
+  prompts: number;
+  others?: number;
+  interrupts?: number;
+  reports?: number;
+  tokens?: number;
+}) => {
+  const s = sid(1);
+  const lines = [
+    ...["22:20", "22:30", "22:40", "22:50"].map((t) => prompt(at(t), s)),
+    ...times(prompts, () => prompt(at("23:00"), s)),
+    ...times(interrupts, () => interrupt(at("23:00"), s)),
+    ...times(reports, () => teammate(at("23:00"), s)),
+    ...(tokens > 0 ? [assistantText(at("23:00"), s, tokens, nextRequestId())] : []),
+  ];
+  const rest = Array.from({ length: others }, (_, i) => transcript([assistantText(at("23:00"), sid(i + 2), 0, nextRequestId())], `p/${i + 2}.jsonl`));
+  return (await reportDays([transcript(lines, "p/1.jsonl"), ...rest], W))[0]!.buckets[23]!.score!;
 };
-const m = (over: Partial<Metrics>): Metrics => ({ ...base, ...over });
 
-describe("score", () => {
-  test.each<[string, Partial<Metrics>, number]>([
-    ["idle single session", {}, 0],
-    ["3 sessions = half of parallel weight", { sessions: 3 }, 13], // 25*(2/4) = 12.5 → 13
-    ["5 sessions caps parallel", { sessions: 5 }, 25], // 25*(4/4) = 25
-    ["9 sessions still capped", { sessions: 9 }, 25], // clamp(8/4) = 1 → 25
-    ["10 prompts = half pace", { prompts: 10 }, 8], // 15*(10/20) = 7.5 → 8
-    ["20 prompts caps pace", { prompts: 20 }, 15], // 15*(20/20) = 15
-    ["40 prompts still capped", { prompts: 40 }, 15], // clamp(40/20) = 1 → 15
-    ["5 decisions = a third of supervision", { decisions: 5 }, 10], // 30*(3*5/45) = 10
-    ["15 decisions cap supervision alone", { decisions: 15 }, 30], // 30*(45/45) = 30
-    ["30 decisions still capped", { decisions: 30 }, 30], // clamp(90/45) = 1 → 30
-    ["45 reports cap supervision alone", { reports: 45 }, 30], // 30*(45/45) = 30
-    ["9 reports = a fifth of supervision", { reports: 9 }, 6], // 30*(9/45) = 6
-    ["45 context switches cap supervision alone", { contextSwitches: 45 }, 30], // 30*(45/45) = 30
-    ["decisions, reports and switches share one norm", { decisions: 5, reports: 15, contextSwitches: 15 }, 30], // (15+15+15)/45 = 1 → 30
-    ["40 000 output tokens = half reading", { outputTokens: 40_000 }, 5], // 10*(40000/80000) = 5
-    ["80 000 output tokens cap reading", { outputTokens: 80_000 }, 10], // 10*(80000/80000) = 10
-    ["200 000 output tokens still capped", { outputTokens: 200_000 }, 10], // clamp(200000/80000) = 1 → 10
-    ["20 min streak = half", { streakMin: 20 }, 5], // 10*(20/40) = 5
-    ["40 min streak caps", { streakMin: 40 }, 10], // 10*(40/40) = 10
-    ["late night alone", { lateNight: true }, 10], // 10*1 = 10
-    // 25 + 15 + 30 + 10 + 10 + 10 = 100
-    ["everything at cap", { sessions: 5, prompts: 20, decisions: 15, outputTokens: 80_000, streakMin: 40, lateNight: true }, 100],
-    // The same without the late-night flag: 25 + 15 + 30 + 10 + 10 = 90, the daytime maximum.
-    ["everything at cap but the hour", { sessions: 5, prompts: 20, decisions: 15, outputTokens: 80_000, streakMin: 40 }, 90],
-    // Integer weights keep this exact in floating point: 12.5 + 5 = 17.5, and
-    // Math.round takes a mathematical half upwards, so the index is 18, not 17.
-    ["an exact half-point sum rounds up", { sessions: 3, streakMin: 20 }, 18],
-  ])("%s", (_name, over, expected) => {
-    expect(score(m(over))?.index).toBe(expected);
+describe("the level bands, at their edges", () => {
+  test.each([
+    // 20 + 15*(12/20) = 29, and 13 prompts make 29.75
+    [{ prompts: 12 }, 29, "Calm"],
+    [{ prompts: 13 }, 30, "Warming"],
+    // four more sessions add 25: 45 + 15*(19/20) = 59.25, and 20 prompts cap pace at 60
+    [{ prompts: 19, others: 4 }, 59, "Warming"],
+    [{ prompts: 20, others: 4 }, 60, "Heating"],
+    // 60 + 30*(3*12/45) = 84, and one report more makes 84.67
+    [{ prompts: 20, others: 4, interrupts: 12 }, 84, "Heating"],
+    [{ prompts: 20, others: 4, interrupts: 12, reports: 1 }, 85, "Fried"],
+    // every part at its weight: 25 + 15 + 30 + 10 + 10 + 10
+    [{ prompts: 20, others: 4, interrupts: 15, tokens: 80_000 }, 100, "Fried"],
+  ] as const)("%o scores %i, %s", async (hour, index, level) => {
+    const s = await lateHour(hour);
+    expect([s.index, s.level]).toEqual([index, level]);
   });
+});
 
-  test("the six weighted parts are reported and add up to the index", () => {
-    // parallel 25*(2/4) = 12.5, pace 15*(10/20) = 7.5,
-    // supervision 30*(3*3 + 6 + 12)/45 = 30*(27/45) = 18, reading 10*(40000/80000) = 5,
-    // streak 10*(20/40) = 5, late 10 → 58 exactly.
-    const s = score(
-      m({
-        sessions: 3,
-        prompts: 10,
-        decisions: 3,
-        reports: 6,
-        contextSwitches: 12,
-        outputTokens: 40_000,
-        streakMin: 20,
-        lateNight: true,
-      }),
-    );
-    expect(s).not.toBeNull();
-    expect(s!.parts).toEqual({ parallel: 12.5, pace: 7.5, supervision: 18, reading: 5, streak: 5, late: 10 });
-    expect(Math.round(Object.values(s!.parts).reduce((a, b) => a + b, 0))).toBe(s!.index);
-    expect(s!.index).toBe(58);
+test("a decision weighs three reports in supervision", async () => {
+  const s = sid(1);
+  // 2 interrupts and 3 reports: 30*(3*2 + 3)/45 = 6, and the prompt's pace 15*(1/20) = 0.75.
+  const lines = [prompt(at("13:00"), s), interrupt(at("13:00"), s), interrupt(at("13:00"), s), ...times(3, () => teammate(at("13:00"), s))];
+  const score = (await reportDays([transcript(lines)], W))[0]!.buckets[13]!.score;
+  expect(score).toMatchObject({ index: 7, parts: { pace: 0.8, supervision: 6 }, capped: [], top: "supervision" });
+});
+
+// 13:00, one prompt in session 1, `sessions` sessions in all (the others one reply of no tokens each),
+// `tokens` output tokens and a streak from `streakFrom` (a prompt every ten minutes before 13:00).
+const noonHour = async ({ sessions = 1, tokens = 0, streakFrom = [] as readonly string[] }) => {
+  const s = sid(1);
+  const lines = [...streakFrom.map((t) => prompt(at(t), s)), prompt(at("13:00"), s)];
+  if (tokens > 0) lines.push(assistantText(at("13:00"), s, tokens, nextRequestId()));
+  const others = Array.from({ length: sessions - 1 }, (_, i) => transcript([assistantText(at("13:00"), sid(i + 2), 0, nextRequestId())], `p/${i + 2}.jsonl`));
+  return (await reportDays([transcript(lines, "p/1.jsonl"), ...others], W))[0]!.buckets[13]!.score!;
+};
+
+describe("each part below, at and above its norm", () => {
+  test.each([
+    // reading 10*(tokens/80000): 79 999 shows as 10.0 but is under the cap
+    ["reading", { tokens: 79_999 }, 10, false],
+    ["reading", { tokens: 80_000 }, 10, true],
+    ["reading", { tokens: 200_000 }, 10, true],
+    // parallel 25*((sessions-1)/4)
+    ["parallel", { sessions: 4 }, 18.8, false],
+    ["parallel", { sessions: 5 }, 25, true],
+    ["parallel", { sessions: 9 }, 25, true],
+    // streak 10*(min/40), the streak running since the first prompt
+    ["streak", { streakFrom: ["12:59"] }, 0.3, false],
+    ["streak", { streakFrom: ["12:30", "12:40", "12:50"] }, 7.5, false],
+    ["streak", { streakFrom: ["12:20", "12:30", "12:40", "12:50"] }, 10, true],
+    ["streak", { streakFrom: ["12:00", "12:10", "12:20", "12:30", "12:40", "12:50"] }, 10, true],
+  ] as const)("%s with %o shows %d, capped: %p", async (part, hour, points, isCapped) => {
+    const score = await noonHour(hour);
+    expect([score.parts[part], score.capped.includes(part)]).toEqual([points, isCapped]);
   });
+});
 
-  test("a supervision part that is a whole number displays as one", () => {
-    // 30*(9/45) must reach the display as 6, never as 5.9 or 6.000000000000001:
-    // the one-decimal rounding of the parts is what guarantees that.
-    expect(score(m({ reports: 9 }))?.parts.supervision).toBe(6);
-  });
+test("two parts equally close to their weight: top is the heavier", async () => {
+  // Three sessions (parallel 2/4) and a 20-minute streak (20/40): both halfway, and parallel weighs more.
+  const score = await noonHour({ sessions: 3, streakFrom: ["12:40", "12:50"] });
+  expect(score).toMatchObject({ index: 18, capped: [], top: "parallel" });
+});
 
-  test("the index rounds the unrounded sum, not the rounded parts", () => {
-    // pace 15*(1/20) = 0.75 and reading 10*(5333/80000) = 0.666625 sum to
-    // 1.416625, which rounds to 1. The parts as displayed are 0.8 and 0.7, and
-    // those sum to 1.5, which would round to 2: an index built from the
-    // displayed parts reads one point higher than the formula says.
-    const s = score(m({ prompts: 1, outputTokens: 5333 }));
-    expect(s!.parts.pace).toBe(0.8);
-    expect(s!.parts.reading).toBe(0.7);
-    expect(s!.index).toBe(1);
-  });
+test("the index rounds the unrounded sum, not the parts as shown", async () => {
+  const s = sid(1);
+  // pace 0.75 and reading 10*(5333/80000) = 0.67 sum to 1.42, index 1; the parts shown, 0.8 and 0.7, would make 2.
+  const lines = [prompt(at("13:00"), s), assistantText(at("13:00"), s, 5333, nextRequestId())];
+  const score = (await reportDays([transcript(lines)], W))[0]!.buckets[13]!.score;
+  expect(score).toMatchObject({ index: 1, parts: { pace: 0.8, reading: 0.7 } });
+});
 
-  test("1 min streak rounds its displayed part to 0.3 but the index to 0", () => {
-    // 10*(1/40) = 0.25 → part 0.3, index round(0.25) = 0
-    expect(score(m({ streakMin: 1 }))?.parts.streak).toBe(0.3);
-    expect(score(m({ streakMin: 1 }))?.index).toBe(0);
-  });
+test("an exact half-point sum rounds up", async () => {
+  const s = sid(1);
+  // Two prompts at once: pace 15*(2/20) = 1.5, index 2.
+  const score = (await reportDays([transcript([prompt(at("13:00"), s), prompt(at("13:00"), s)])], W))[0]!.buckets[13]!.score;
+  expect(score).toMatchObject({ index: 2, parts: { pace: 1.5 } });
+});
 
-  test("capped lists the parts at their full weight, heaviest first", () => {
-    expect(score(m({ streakMin: 40, sessions: 5 }))?.capped).toEqual(["parallel", "streak"]);
-    expect(score(m({ streakMin: 39, sessions: 4 }))?.capped).toEqual([]);
-  });
+test("top compares the fractions before they are rounded", async () => {
+  // One reply of 4 output tokens and nothing else: reading is 4/80000 of its weight and shows as 0, yet is the top part.
+  const score = (await reportDays([transcript([assistantText(at("13:00"), sid(1), 4, nextRequestId())])], W))[0]!.buckets[13]!.score;
+  expect(score).toMatchObject({ index: 0, level: "Calm", parts: { reading: 0 }, top: "reading" });
+});
 
-  test("capped breaks a tie in weight by the order of the weights", () => {
-    expect(score(m({ lateNight: true, outputTokens: 80_000, streakMin: 40 }))?.capped).toEqual(["reading", "streak", "late"]);
-  });
+test("top is the part closest to its weight, not the one with the most points", async () => {
+  const s = sid(1);
+  // Three sessions, 12 prompts and a 10-minute streak (a prompt at 12:50): parallel 2/4 is 12.5 points,
+  // pace 12/20 is 9 and streak 10/40 is 2.5, so pace is closest to its weight though parallel has more points.
+  const lines = [prompt(at("12:50"), s), ...times(12, () => prompt(at("13:00"), s))];
+  const others = [2, 3].map((n) => transcript([assistantText(at("13:00"), sid(n), 0, nextRequestId())], `p/${n}.jsonl`));
+  const score = (await reportDays([transcript(lines, "p/1.jsonl"), ...others], W))[0]!.buckets[13]!.score;
+  expect(score).toMatchObject({ index: 24, capped: [], top: "pace" });
+});
 
-  test("top is the part closest to its weight when nothing is capped", () => {
-    // parallel 2/4 = 0.5, pace 12/20 = 0.6, streak 10/40 = 0.25: pace is closest
-    // though parallel has more points (12.5 against 9).
-    const s = score(m({ sessions: 3, prompts: 12, streakMin: 10 }));
-    expect(s?.capped).toEqual([]);
-    expect(s?.top).toBe("pace");
-  });
-
-  test("top on a tie is the heavier part", () => {
-    // parallel 2/4 and streak 20/40 are both halfway.
-    expect(score(m({ sessions: 3, streakMin: 20 }))?.top).toBe("parallel");
-  });
-
-  test("top compares the fractions before rounding", () => {
-    // reading 4/80000 → 0.0005 of its weight rounds to 0 points; pace is 0.
-    expect(score(m({ outputTokens: 4 }))?.top).toBe("reading");
-  });
-
-  test("no sessions means no score", () => {
-    expect(score(m({ sessions: 0, activeMin: 0 }))).toBeNull();
-  });
-
-  test.each<[number, Level]>([
-    [0, "Calm"],
-    [29, "Calm"],
-    [30, "Warming"],
-    [59, "Warming"],
-    [60, "Heating"],
-    [84, "Heating"],
-    [85, "Fried"],
-    [100, "Fried"],
-  ])("level of %i is %s", (index, level) => expect(levelOf(index)).toBe(level));
-
-  test("level is attached to the score", () => {
-    expect(score(m({ sessions: 5, prompts: 20 }))?.level).toBe("Warming"); // 25 + 15 = 40
-  });
-
-  test("the daytime maximum of 90 is already Fried", () => {
-    // Without the late-night flag the index tops out at 90, which is inside the
-    // 85-100 Fried band: a full daytime hour is not merely Heating.
-    expect(score(m({ sessions: 5, prompts: 20, decisions: 15, outputTokens: 80_000, streakMin: 40 }))?.level).toBe("Fried");
-  });
+test("parts of one weight are capped in the order of the weights", async () => {
+  const s = sid(1);
+  // 23:00 with 80 000 output tokens and a 40-minute streak: reading, streak and late weigh 10 each.
+  const lines = [...["22:20", "22:30", "22:40", "22:50", "23:00"].map((t) => prompt(at(t), s)), assistantText(at("23:00"), s, 80_000, nextRequestId())];
+  const score = (await reportDays([transcript(lines)], W))[0]!.buckets[23]!.score;
+  expect(score).toMatchObject({ index: 31, capped: ["reading", "streak", "late"] });
 });
 
 describe("overOf", () => {
