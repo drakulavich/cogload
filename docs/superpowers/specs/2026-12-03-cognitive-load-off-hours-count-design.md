@@ -23,17 +23,20 @@ After this change:
    whose time falls outside them adds one to this week's counter: `typed` for
    `composer`, `remote` for `bridge`. The plugin counts every such prompt,
    whether a rest holds it, a `skip:` lifts the rest or it goes through. Other
-   origins (answers, slash commands, other plugins) count nothing.
+   origins (answers, slash commands, other plugins) count nothing. Outside
+   means what it means for the toast: `offSince` is not null, so before the
+   start and after the end, and across midnight for hours like 22:00 to 06:00.
 2. The counters live in a new store key `offHoursPrompts`: an array of
    `{ week, typed, remote }`, where `week` is the local Monday 00:00 in ms
    (`weekStart`). A prompt from a week the array does not hold yet appends a
-   new entry. Nothing is dropped: an entry a week is about 2.3 KB a year. Every
+   new entry. Nothing is dropped: a year of entries is about 2.3 KB. Every
    session shares the key, so a write lands only through `ifVersion` and reads
    the array again when another session wrote first, as `append` already does.
 3. `/cogload` adds a line after the week line when active hours are set and
-   this week's entry has a prompt in it:
-   `After hours this week: 58 prompts, 3 through Remote Control.`
-   With no `remote`, the line ends after `58 prompts.`, and with one prompt it
+   this week's entry has a prompt in it, also when there is no week line (a
+   week with no rest, skip or queued send). The count is `typed + remote`:
+   `After hours this week: 61 prompts, 3 of them through Remote Control.`
+   With no `remote`, the line ends after `61 prompts.`, and with one prompt it
    reads `1 prompt`. Without active hours, or with no entry for this week,
    there is no line.
 4. The toast, the band, rests and `skip:` do not change.
@@ -78,16 +81,21 @@ and decides in #285 whether a hold after hours is worth its own spec, and in
 
 - `claude plugin test plugin` has tests for:
   - with hours 09:00 to 18:00, a typed prompt at 20:00 makes this week's
-    `typed` 1, and one at 10:00 changes nothing;
+    `typed` 1, one at 07:30 makes it 2, and one at 10:00 changes nothing;
+  - with hours 22:00 to 06:00, a prompt at 15:00 counts and one at 23:00 does
+    not;
   - a `bridge` prompt at 20:00 makes `remote` 1 and leaves `typed` at 0;
   - a prompt held by a rest at 20:00 and a `skip:` prompt at 20:01 count 2;
   - a prompt in a new week appends an entry and keeps last week's;
   - another session's write between this session's read and write still leaves
     both prompts counted;
   - without active hours, a prompt at 20:00 writes no `offHoursPrompts`;
-  - `/cogload` with 58 typed and 3 remote this week prints
-    `After hours this week: 58 prompts, 3 through Remote Control.`, with
-    1 typed and 0 remote prints `After hours this week: 1 prompt.`, and with
-    no entry for this week prints no such line.
-- `docs/reference.md` names `offHoursPrompts` in the plugin's store list.
+  - `/cogload` with `{ typed: 58, remote: 3 }` this week prints
+    `After hours this week: 61 prompts, 3 of them through Remote Control.`,
+    with 1 typed and 0 remote prints `After hours this week: 1 prompt.`, with
+    no rest, skip or queued send this week still prints the line, and with no
+    entry for this week prints no such line.
+- `docs/reference.md` names `offHoursPrompts` in the plugin's store list, and
+  `PRIVACY.md` says this key is kept, unlike the entries it drops after seven
+  days.
 - `bun run check` passes, and so does `claude plugin test plugin`.
