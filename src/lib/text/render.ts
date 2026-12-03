@@ -157,8 +157,11 @@ export function renderTrend(t: Trend, color: boolean): string {
     return `${paint(name, l, color)}${" ".repeat(11 - name.length)}${String(t.levels[l]).padStart(5)}${share.padStart(7)}`;
   });
   const isRecorded = t.weeks.some((w) => w.rests !== null);
-  const restCells = (r: (typeof t.weeks)[number]["rests"]): string =>
-    !isRecorded ? "" : r === null ? "  not recorded" : `${String(r.taken).padStart(7)}${String(r.skipped).padStart(9)}`;
+  const restCells = (r: (typeof t.weeks)[number]["rests"]): string => {
+    if (!isRecorded) return "";
+    if (r === null) return "  not recorded";
+    return `${String(r.taken).padStart(7)}${String(r.skipped).padStart(9)}`;
+  };
   const weeks = t.weeks.map(
     (w) =>
       `${label(w.from).padEnd(12)}${String(w.days).padStart(4)}${String(w.hours).padStart(7)}${hm(w.activeMin).padStart(8)}${String(w.hot).padStart(10)}${String(w.prompts).padStart(9)}${restCells(w.rests)}`,

@@ -1,6 +1,6 @@
 export type RestEvent = "start" | "lift";
 type Rest = { at: number; latest: number; isSkipped: boolean };
-export type RestLog = { earliest: number; rests: { at: number; isSkipped: boolean }[] };
+export type RestLog = { earliest: number; rests: Rest[] };
 
 const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/;
 
@@ -12,8 +12,6 @@ export function instantOf(s: string): number | null {
   const iso = new Date(ms).toISOString();
   return iso === s || iso === s.replace("Z", ".000Z") ? ms : null;
 }
-
-export const restLine = (event: RestEvent, at: number): string => `${JSON.stringify({ at: new Date(at).toISOString(), event })}\n`;
 
 function eventOf(text: string): { at: number; event: RestEvent } | null {
   let o: unknown;
@@ -45,5 +43,5 @@ export function restsOf(text: string, gapMs: number): RestLog | null {
     else if (e.event === "start") rests.push({ at: e.at, latest: e.at, isSkipped: false });
     else if (isNear) last.isSkipped = true;
   }
-  return { earliest: events[0]!.at, rests: rests.map(({ at, isSkipped }) => ({ at, isSkipped })) };
+  return { earliest: events[0]!.at, rests };
 }

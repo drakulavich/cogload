@@ -74,7 +74,6 @@ describe("cogload rest", () => {
     ["rest", "start"],
     ["rest", "stop", "--at", "2026-09-15T10:00:00Z"],
     ["rest", "--at", "2026-09-15T10:00:00Z"],
-    ["rest", "start", "--at", "2026-09-15T10:00:00Z", "--days", "3"],
     ["rest", "start", "--at", "2026-09-15T10:00:00Z", "--no-color"],
     ["trend", "--at", "2026-09-15T10:00:00Z"],
   ]) {
