@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { renderStatus, statusOf, streakFrom } from "../../src/lib/status/index.ts";
 import { reportDays } from "../helpers/days.ts";
-import { assistant, prompt, question, toolResult, transcript } from "../helpers/transcript.ts";
+import { assistant, interrupt, prompt, question, toolResult, transcript } from "../helpers/transcript.ts";
 
 type File = ReturnType<typeof transcript>;
 
@@ -23,7 +23,7 @@ const busy = Array.from({ length: 12 }, (_, i) => {
 }).flat();
 const t = transcript([...busy, prompt("2026-09-14T14:10:00.000Z", S[0]!), assistant("2026-09-14T14:12:00.000Z", S[0]!)]);
 
-describe("status: today's load in fourteen fields", () => {
+describe("status: today's load in fifteen fields", () => {
   test("the last sixty minutes, and the day's peak and active time", async () => {
     const { day, s } = await statusAt([t], "2026-09-14T14:25:00.000Z");
     expect(s).toEqual({
@@ -41,6 +41,7 @@ describe("status: today's load in fourteen fields", () => {
       sessions: 3,
       activeSessions: 1,
       singleActionSessions: 0,
+      decisions: 0,
     });
     // The window (13:25, 14:25] holds the tail of the busy hour and the quiet
     // exchange, a quarter of it after a 15-minute break: below the busy hour's 39,
@@ -70,12 +71,13 @@ describe("status: today's load in fourteen fields", () => {
       sessions: 0,
       activeSessions: 0,
       singleActionSessions: 0,
+      decisions: 0,
     });
   });
   test("renderStatus is one line in the spec's field order with a newline", async () => {
     const { s } = await statusAt([], "2026-09-14T09:15:00.000Z");
     expect(renderStatus(s)).toBe(
-      '{"schema":1,"asOf":"2026-09-14T09:15:00.000Z","date":"2026-09-14","hour":9,"index":null,"level":null,"peak":null,"activeMin":0,"streakMin":0,"restAt":null,"restMin":10,"sessions":0,"activeSessions":0,"singleActionSessions":0}\n',
+      '{"schema":1,"asOf":"2026-09-14T09:15:00.000Z","date":"2026-09-14","hour":9,"index":null,"level":null,"peak":null,"activeMin":0,"streakMin":0,"restAt":null,"restMin":10,"sessions":0,"activeSessions":0,"singleActionSessions":0,"decisions":0}\n',
     );
   });
   test("the peak counts the last sixty minutes too, so the index is never above it", async () => {
@@ -89,6 +91,17 @@ describe("status: today's load in fourteen fields", () => {
     const { day, s } = await statusAt([transcript(run)], "2026-09-14T14:31:00.000Z");
     expect(day.peak).toBe(45); // every calendar hour scores below the last sixty minutes
     expect([s.index, s.peak]).toEqual([57, 57]);
+  });
+  test("decisions are the last sixty minutes', not the clock hour's", async () => {
+    // Interrupts at 13:00, 13:50, 14:02 and 14:04: the sixty minutes ending at 14:05 hold three, each clock hour two.
+    const A = S[0]!;
+    const lines = ["2026-09-14T13:00:00.000Z", "2026-09-14T13:50:00.000Z", "2026-09-14T14:02:00.000Z", "2026-09-14T14:04:00.000Z"].flatMap((at) => [
+      prompt(new Date(Date.parse(at) - 60_000).toISOString(), A),
+      interrupt(at, A),
+    ]);
+    const { day, s } = await statusAt([transcript(lines)], "2026-09-14T14:05:00.000Z");
+    expect([day.buckets[13]!.decisions, day.buckets[14]!.decisions]).toEqual([2, 2]);
+    expect(s.decisions).toBe(3);
   });
   test("the index does not reset on the hour: it is the last sixty minutes, not the current bucket", async () => {
     // Thirty seconds into hour 14, which has no event of its own. Mutation this

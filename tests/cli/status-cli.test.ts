@@ -91,6 +91,7 @@ describe("cogload status", () => {
       "sessions",
       "activeSessions",
       "singleActionSessions",
+      "decisions",
     ]);
     expect(s.schema).toBe(1);
     expect(s.date).toBe(utcDay(0));
@@ -185,7 +186,7 @@ describe("cogload status", () => {
       );
       const r = await spawn(await home(), "--projects", tree);
       expect([r.code, r.err]).toEqual([0, ""]);
-      expect(r.out).toEndWith(`"restMin":10,"sessions":3,"activeSessions":3,"singleActionSessions":2}\n`);
+      expect(r.out).toEndWith(`"restMin":10,"sessions":3,"activeSessions":3,"singleActionSessions":2,"decisions":0}\n`);
     } finally {
       await rm(tree, { recursive: true, force: true });
     }

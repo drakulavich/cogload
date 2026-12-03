@@ -1,7 +1,7 @@
 import { GAP_MS, MAX_STREAK_MIN, NORMS } from "../metrics/index.ts";
 import type { Day, Level } from "../types.ts";
 
-// The status file's fourteen values. The field order is the file format.
+// The status file's fifteen values. The field order is the file format.
 export type Status = {
   schema: 1;
   asOf: string;
@@ -17,6 +17,7 @@ export type Status = {
   sessions: number;
   activeSessions: number;
   singleActionSessions: number;
+  decisions: number;
 };
 
 // How far back `status` reads to find where the live streak began: as far as
@@ -50,6 +51,7 @@ export function statusOf(day: Day, now: Date): Status {
     sessions: day.live?.sessions ?? 0,
     activeSessions: day.activeSessions ?? 0,
     singleActionSessions: day.singleActionSessions ?? 0,
+    decisions: day.live?.decisions ?? 0,
   };
 }
 
