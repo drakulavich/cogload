@@ -1,6 +1,15 @@
 export type Hours = { from: number; until: number; end: string } | null;
 
-const minutesOf = (v: unknown): number | null => (typeof v === "string" && /^\d\d:\d\d$/.test(v) ? Number(v.slice(0, 2)) * 60 + Number(v.slice(3)) : null);
+const minutesOf = (v: unknown): number | null =>
+  typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? Number(v.slice(0, 2)) * 60 + Number(v.slice(3)) : null;
+
+const isBad = (v: unknown): boolean => typeof v === "string" && v !== "off" && minutesOf(v) === null;
+
+export const badOf = (options: Readonly<Record<string, unknown>>): string | null => {
+  if (isBad(options.activeFrom)) return "a start like 09:00";
+  if (isBad(options.activeUntil)) return "an end like 18:00";
+  return null;
+};
 
 export const hoursOf = (options: Readonly<Record<string, unknown>>): Hours => {
   const from = minutesOf(options.activeFrom);
