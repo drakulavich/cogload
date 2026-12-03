@@ -239,12 +239,16 @@ export function parseArgs(argv: string[], now: Date, env: Record<string, string 
   return a;
 }
 
+function atOf(command: string, at: string | null, given: Set<string>): number {
+  if ([...given].some((f) => f !== "--at")) throw new UsageError(`${command} takes only --at`);
+  if (at === null) throw new UsageError(`${command} needs --at <instant>`);
+  const ms = instantOf(at);
+  if (ms === null) throw new UsageError(`--at must be an instant like 2026-09-15T10:00:00Z`);
+  return ms;
+}
+
 function restArgs(a: Args, words: string[], at: string | null, given: Set<string>): Args {
   const [event, extra] = words;
   if ((event !== "start" && event !== "lift") || extra !== undefined) throw new UsageError("rest takes start or lift");
-  if ([...given].some((f) => f !== "--at")) throw new UsageError("rest takes only --at");
-  if (at === null) throw new UsageError("rest needs --at <instant>");
-  const ms = instantOf(at);
-  if (ms === null) throw new UsageError(`--at must be an instant like 2026-09-15T10:00:00Z`);
-  return { ...a, command: "rest", rest: { event, at: ms } };
+  return { ...a, command: "rest", rest: { event, at: atOf("rest", at, given) } };
 }
