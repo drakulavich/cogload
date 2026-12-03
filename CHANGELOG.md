@@ -5,6 +5,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-03
+
+### Added
+- `/cogload` counts this week's prompts sent after the active hours, and how
+  many of them came through Remote Control. Plugin 0.20.0. (#279, #285, #327)
+
 ## [0.23.0] - 2026-12-03
 
 ### Added
