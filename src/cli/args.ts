@@ -53,11 +53,13 @@ export class VersionRequested extends Error {}
 
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
-// A usage error quotes the value only when it is short, printable ASCII with no
-// path separator: the CLI never prints a path or an escape, even one typed in.
-const quotable = (v: string): boolean => /^[\x21-\x7e]{1,24}$/.test(v) && !/[\/\\]/.test(v);
-const got = (v: string): string => (quotable(v) ? `, got ${v}` : "");
-const named = (v: string): string => (quotable(v) ? ` ${v}` : "");
+// A usage error quotes a value only in the shape the flag expects, so it never
+// prints a file name, a path or an escape, even one typed in.
+const DATE_SHAPE = /^[\d-]{1,10}$/;
+const COUNT_SHAPE = /^-?\d{1,9}$/;
+const WORD_SHAPE = /^-{0,2}[a-z][a-z-]{0,23}$/;
+const got = (v: string, shape: RegExp): string => (shape.test(v) ? `, got ${v}` : "");
+const named = (v: string): string => (WORD_SHAPE.test(v) ? ` ${v}` : "");
 
 function validDate(s: string): boolean {
   const m = DATE.exec(s);
@@ -70,7 +72,7 @@ function validDate(s: string): boolean {
 function resolveDate(what: string, s: string, now: Date): string {
   if (s === "today") return localDate(now);
   if (s === "yesterday") return localDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
-  if (!validDate(s)) throw new UsageError(`${what} must be YYYY-MM-DD, today or yesterday${got(s)}`);
+  if (!validDate(s)) throw new UsageError(`${what} must be YYYY-MM-DD, today or yesterday${got(s, DATE_SHAPE)}`);
   if (s > localDate(now)) throw new UsageError(`${s} is in the future`);
   return s;
 }
@@ -87,7 +89,7 @@ function spanDays(from: string, to: string): number {
 // Checks run in the order a reader meets the flags in --help.
 function windowOf(days: string | null, from: string | null, to: string | null, defaultDays: number, now: Date): { to: string; days: number } {
   if (from !== null && days !== null) throw new UsageError("--from sets the length; drop --days");
-  if (days !== null && (!/^\d+$/.test(days) || Number(days) < 1 || Number(days) > 90)) throw new UsageError(`--days must be 1..90${got(days)}`);
+  if (days !== null && (!/^\d+$/.test(days) || Number(days) < 1 || Number(days) > 90)) throw new UsageError(`--days must be 1..90${got(days, COUNT_SHAPE)}`);
   const last = to === null ? localDate(now) : resolveDate("--to", to, now);
   if (from === null) return { to: last, days: days === null ? defaultDays : Number(days) };
   const first = resolveDate("--from", from, now);

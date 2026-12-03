@@ -150,7 +150,21 @@ describe("cli", () => {
     expect(await line("--to", "/Users/someone/2026-09-14")).toBe("cogload: --to must be YYYY-MM-DD, today or yesterday");
     expect(await line("--days", "\x1b[31m7")).toBe("cogload: --days must be 1..90");
     expect(await line("--bogus\n")).toBe("cogload: unknown flag");
-    expect(await line("--days", "seven")).toBe("cogload: --days must be 1..90, got seven");
+    expect(await line("--days", "seven")).toBe("cogload: --days must be 1..90");
+  });
+
+  test("a usage error echoes a value only in the shape the flag expects, never a file name", async () => {
+    const line = async (...args: string[]) => (await first(...args))[1];
+    expect(await line("--to", "secret.txt")).toBe("cogload: --to must be YYYY-MM-DD, today or yesterday");
+    expect(await line("--from", "secret.txt")).toBe("cogload: --from must be YYYY-MM-DD, today or yesterday");
+    expect(await line("--days", "notes")).toBe("cogload: --days must be 1..90");
+    expect(await line("secret.txt")).toBe("cogload: unknown command (try today, yesterday, a date, card, trend or status)");
+    expect(await line("--secret.txt")).toBe("cogload: unknown flag");
+    expect(await line("card", "secret.txt")).toBe("cogload: unexpected argument");
+    expect(await line("--to", "2026-13-01")).toBe("cogload: --to must be YYYY-MM-DD, today or yesterday, got 2026-13-01");
+    expect(await line("--days", "91")).toBe("cogload: --days must be 1..90, got 91");
+    expect(await line("tday")).toBe("cogload: unknown command tday (try today, yesterday, a date, card, trend or status)");
+    expect(await line("--jsn")).toBe("cogload: unknown flag --jsn");
   });
 
   test("the window: --days ends today, --to ends there, --from sets the length", async () => {
