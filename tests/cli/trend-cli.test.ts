@@ -83,7 +83,7 @@ describe("cogload trend", () => {
       hours: 22,
       activeMin: 1270,
       levels: { Calm: 15, Warming: 3, Heating: 1, Fried: 3 },
-      weeks: [{ from: "2026-09-14", to: "2026-09-20", days: 7, hours: 22, activeMin: 1270, hot: 4, prompts: 323 }],
+      weeks: [{ from: "2026-09-14", to: "2026-09-20", days: 7, hours: 22, activeMin: 1270, hot: 4, prompts: 323, rests: null }],
       bySessions: [
         { sessions: 1, hours: 15, mean: 17 },
         { sessions: 2, hours: 3, mean: 33 },
@@ -135,7 +135,7 @@ describe("cogload trend", () => {
       hours: 0,
       activeMin: 0,
       levels: { Calm: 0, Warming: 0, Heating: 0, Fried: 0 },
-      weeks: [{ from: "2026-01-01", to: "2026-01-02", days: 2, hours: 0, activeMin: 0, hot: 0, prompts: 0 }],
+      weeks: [{ from: "2026-01-01", to: "2026-01-02", days: 2, hours: 0, activeMin: 0, hot: 0, prompts: 0, rests: null }],
       bySessions: [1, 2, 3, 4, 5].map((sessions) => ({ sessions, hours: 0, mean: null })),
     });
   });

@@ -2,7 +2,7 @@
 
 Applies to the `cogload` command line tool (npm `@drakulavich/cogload`) and the
 `cognitive-load` Claude Code plugin, both published from this repository by
-Anton Yakutovich. Last changed 2026-10-10; earlier versions are in this file's
+Anton Yakutovich. Last changed 2026-12-03; earlier versions are in this file's
 git history.
 
 ## In short
@@ -28,6 +28,10 @@ title.
   stays until you delete it.
 - `~/.claude/cogload/status.json`: today's load as eleven numbers and labels,
   overwritten on every `cogload status`.
+- `~/.claude/cogload/rests.jsonl`: one line for each rest's start and each
+  skip, with its time and the word `start` or `lift`, written by
+  `cogload rest` when the plugin runs it. Nothing else is in a line, and lines
+  are never removed.
 - `~/Downloads/cogload-card.png`, or the path you give with `--out`, when you
   run `cogload card`. While
   it renders, a copy of the page sits in the temporary directory as a `0600`
@@ -46,6 +50,8 @@ title.
   notices it has shown, and the time and reason of each `skip:` for
   seven days. The skip reason you type is the only text it writes to disk.
   Entries older than seven days are dropped the next time it writes them.
+- It runs `cogload rest` when a rest starts and when a skip lifts it, which
+  writes the log above.
 - It runs `cogload status` and `cogload today --json` on your machine and keeps
   the numbers they print in the session's memory, with the time of your last
   prompt, for the active-sessions warning.
