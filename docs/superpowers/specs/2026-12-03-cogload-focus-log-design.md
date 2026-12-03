@@ -34,8 +34,12 @@ After this change:
 2. The plugin hears `state.set` for `{ plugin: "engine", key: "focus" }` and
    runs `focus in` for `focused` and `focus out` for `blurred`, with `now`
    from `$.clock`, through the same `run()` as `rest start`, unawaited.
-   `unknown` writes nothing. `session.end` runs `focus out`, so a session
-   closed while focused does not leave the terminal focused in the log.
+   `unknown` writes nothing. `session.start` reads the engine's `focus` and
+   runs `focus in` when it is `focused`, since `state.set` fires only on a
+   change. `session.end` runs `focus out` only when this session's `focus` is
+   `focused` and the reason is not `clear`: a `/clear` keeps the process and
+   its window, and a session ending in a window without the focus says
+   nothing about the window that has it.
 3. Nothing reads the log in cogload. The comparison for #281 is a one-off
    script over the log and the transcripts, kept out of the repo. It takes
    each rest the gap rule counts while an agent wrote, and counts the minutes
@@ -94,7 +98,8 @@ either uses the log or removes the writer and the file.
 - `src/cli/args.ts`: `focus in|out --at <instant>`, with the same usage
   errors as `rest`. The usage text gains
   `cogload focus in|out --at <instant>   record terminal focus, for the plugin`.
-- `plugin/hooks/register.ts`: the `state.set` hook and the `session.end` call.
+- `plugin/hooks/register.ts`: the `state.set` hook and the `session.start`
+  and `session.end` calls.
 - README "Privacy" and `PRIVACY.md`: the focus log keeps the time the
   terminal gained or lost focus, nothing else, on this machine.
 
@@ -105,14 +110,17 @@ either uses the log or removes the writer and the file.
   exits 2 with `--at applies to rest only`.
 - `tests/cli/focus-cli.test.ts`, through the CLI only: `focus in` and
   `focus out` write `{"at":"2026-12-03T10:00:00.000Z","event":"in"}` and the
-  `out` line in the order called, and leave `rests.jsonl` absent; `focus up`
-  exits 2 and leaves no file; with `HOME` pointing at a file, `focus in` exits
-  1 with `cannot write the focus log` and no path. The `--at` checks are
-  `rest`'s, already pinned in `rests-cli.test.ts`; `focus` reuses them.
+  `out` line in the order called, and leave `rests.jsonl` absent; `focus up`,
+  `focus in --at -x` and `focus in --at /private/example` exit 2 and leave no
+  file, and stderr holds neither value nor a `/`; with `HOME` pointing at a file, `focus in` exits
+  1 with `cannot write the focus log` and no path. The other `--at` cases are
+  `rest`'s, pinned in `rests-cli.test.ts`.
 - `claude plugin test plugin`, argv compared whole: a `state.set` of `focus`
   to `blurred` runs `["cogload", "focus", "out", "--at", new Date(now).toISOString()]`,
   `focused` the same with `in`, `unknown` runs nothing, a `state.set` of
-  another engine key (`mode`) runs nothing, and `session.end` runs `focus out`.
+  another engine key (`mode`) runs nothing. `session.start` with `focus`
+  `focused` runs `focus in`, with `blurred` nothing. `session.end` with `focus`
+  `focused` runs `focus out`; with `blurred`, or with reason `clear`, nothing.
   A `focus` call that never returns does not hold up the hook.
 - `bun run check` passes.
 - After release, on both Macs: a day of work leaves `in` and `out` lines in
