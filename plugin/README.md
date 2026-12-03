@@ -44,13 +44,15 @@ cogload 0.19.0 or newer, with [Bun](https://bun.sh) on the machine.
   `12 decisions this hour. Batch the questions, or let one agent wait.`
   It shows at most once an hour across all sessions. cogload older than
   0.22.0 gives no such toast.
-- **Active hours.** Off until you pick a start and an end in `/config`, in
-  half hours; the end may be earlier than the start for hours across midnight.
+- **Active hours.** Off until you set a start and an end in `/config`, each
+  `off` or a local time as `HH:MM`:
+  `/config cognitive-load.activeFrom=09:00 cognitive-load.activeUntil=18:00`.
+  The end may be earlier than the start for hours across midnight.
   Outside them, the first prompt you type shows
   `Active hours ended at 18:00. Time to stop for today. Change them in /config.`
   once, as a toast and a system notification, and the band reads `off hours since 18:00`. The prompt goes as usual.
-  With only a start or only an end picked, a toast and the band say which one
-  is missing.
+  With only a start or only an end set, or a value that is not `HH:MM`, a
+  toast and the band say which one to fix.
 - **Going on anyway.** Add `skip: <reason>` (three words or more) as the first
   or last line of a prompt. Sent on its own, it lifts the rest and brings the
   held prompts back into the box. You get five skips a calendar week, from

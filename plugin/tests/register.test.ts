@@ -2289,10 +2289,25 @@ describe("active hours", () => {
     });
   }
 
+  for (const [hours, wanted] of [
+    [{ activeFrom: "9:00", activeUntil: "18:00" }, "a start like 09:00"],
+    [{ activeFrom: "09:00", activeUntil: "24:00" }, "an end like 18:00"],
+    [{ activeFrom: "6pm", activeUntil: "off" }, "a start like 09:00"],
+  ] as const) {
+    test(`${hours.activeFrom}-${hours.activeUntil} asks for ${wanted}`, { options: hours }, async ($, on) => {
+      const { toasts } = await setup($, on, 20);
+      expect(await band($)).toBe(`● Calm · active hours need ${wanted}`);
+      await clock.advance(3000);
+      expect(toasts.filter((text) => text.startsWith("Active hours"))).toEqual([`Active hours need ${wanted}. Fix it in /config.`]);
+    });
+  }
+
   for (const [key, value, toast] of [
     ["cognitive-load.activeUntil", "off", "Active hours need an end too. Pick it in /config."],
     ["cognitive-load.activeFrom", "off", "Active hours need a start too. Pick it in /config."],
+    ["cognitive-load.activeUntil", "18:60", "Active hours need an end like 18:00. Fix it in /config."],
     ["cognitive-load.activeUntil", "19:00", null],
+    ["cognitive-load.activeUntil", "19:15", null],
   ] as const) {
     test(`/config ${key}=${value} after 09:00-18:00 ${toast === null ? "says nothing" : "says what is missing"}`, HOURS, async ($, on) => {
       const { toasts } = await setup($, on, 12);

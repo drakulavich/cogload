@@ -23,12 +23,12 @@ worth it is decided after some weeks of this warning.
 After this change:
 
 1. The plugin declares two `userConfig` string fields, `activeFrom` and
-   `activeUntil`, each picked in `/config` from `off` and the local times
-   `00:00`, `00:30`, … `23:30`, both `off` by default; the descriptions suggest
-   `09:00` and `18:00`. A change reloads the plugin, so `register(on, options)`
-   gets the new values (types of Claude Code 2.1.334, `Register`). The list is
-   the manifest's `options`, so Claude Code refuses any other value before the
-   plugin loads (2.1.271 or later).
+   `activeUntil`, each set in `/config` to `off` or a local time as `HH:MM`,
+   `00:00` to `23:59`, both `off` by default; the descriptions suggest `09:00`
+   and `18:00`. A change reloads the plugin, so `register(on, options)` gets
+   the new values (types of Claude Code 2.1.334, `Register`). The manifest
+   declares no `options`: a list of 49 half hours printed every value in the
+   `/config` usage text, so the plugin checks the value itself (below).
 2. Outside the active hours, the first prompt typed in each off period raises
    one toast, and the band says the day is over. Prompts go as usual.
 
@@ -56,6 +56,13 @@ Active hours need an end too. Pick it in /config.
 `active hours need an end` (or `a start`) in place of the `rest at` or `today`
 part, at every width; a running rest keeps its own part. Nothing else changes:
 no off hours, no `offWarnedAt`, no store key.
+
+A value that is neither `off` nor `HH:MM` in range (`9:00`, `24:00`, `6pm`)
+is the same kind of mistake and goes the same way, with
+`Active hours need a start like 09:00. Fix it in /config.` (or
+`an end like 18:00`) and the band part `active hours need a start like 09:00`.
+A bad start is named before a bad end, and either before a missing bound. The
+toast does not quote the value.
 
 An off period starts at the latest `activeUntil` at or before now, on the local
 clock (an `activeUntil` the clock skips on a spring-forward night is reached

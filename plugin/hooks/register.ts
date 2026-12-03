@@ -2,7 +2,7 @@ import { atom, read, update } from "claude-code";
 import type { EngineInterface, Register } from "claude-code";
 
 import type { Level, Status } from "../types";
-import { type Hours, hoursOf, missingOf, offSince } from "./hours";
+import { badOf, type Hours, hoursOf, missingOf, offSince } from "./hours";
 
 const status = atom({ plugin: "cognitive-load", key: "status" } as const, null);
 const lastToast = atom({ plugin: "cognitive-load", key: "lastToast" } as const, 0);
@@ -48,6 +48,14 @@ const MISSING = "cogload is not on Claude Code's PATH: bun add -g @drakulavich/c
 const NO_READING = "cogload gave no reading.";
 const OLDER = "cogload is older than this plugin: bun add -g @drakulavich/cogload@latest";
 const MISSING_BOUND = (missing: string) => `Active hours need ${missing} too. Pick it in /config.`;
+const BAD_BOUND = (wanted: string) => `Active hours need ${wanted}. Fix it in /config.`;
+
+const lackOf = (options: Readonly<Record<string, unknown>>): { band: string; toast: string } | null => {
+  const bad = badOf(options);
+  if (bad !== null) return { band: `active hours need ${bad}`, toast: BAD_BOUND(bad) };
+  const missing = missingOf(options);
+  return missing === null ? null : { band: `active hours need ${missing}`, toast: MISSING_BOUND(missing) };
+};
 const OFF_HOURS = (end: string) => `Active hours ended at ${end}. Time to stop for today. Change them in /config.`;
 const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 
@@ -406,7 +414,7 @@ const tick = async ($: EngineInterface) => {
 
 export const register: Register = (on, options) => {
   const hours = hoursOf(options);
-  const missing = missingOf(options);
+  const lack = lackOf(options);
   // Not awaited: the engine holds the turn until these hooks return.
   on("session.start", async ($, e, next) => {
     const result = await next(e);
@@ -415,7 +423,7 @@ export const register: Register = (on, options) => {
       description: "What drives this hour's load, and the week's rests and skips",
     });
     toastOnce($, "welcomed", WELCOME)
-      .then(() => (missing === null ? undefined : toast($, MISSING_BOUND(missing))))
+      .then(() => (lack === null ? undefined : toast($, lack.toast)))
       .catch(() => {})
       .then(() => refresh($))
       .catch(() => {});
@@ -453,8 +461,8 @@ export const register: Register = (on, options) => {
   on("config.set", async ($, e, next) => {
     const result = await next(e);
     const field = e.key.startsWith("cognitive-load.") ? e.key.slice("cognitive-load.".length) : null;
-    const now = field === "activeFrom" || field === "activeUntil" ? missingOf({ ...options, [field]: e.value }) : null;
-    if (now !== null) await toast($, MISSING_BOUND(now));
+    const now = field === "activeFrom" || field === "activeUntil" ? lackOf({ ...options, [field]: e.value }) : null;
+    if (now !== null) await toast($, now.toast);
     return result;
   });
 
@@ -525,7 +533,7 @@ export const register: Register = (on, options) => {
     if (until !== null) {
       parts.push(`rest until ${clockTime(until)} (${Math.ceil((until - now) / 60_000)} min)`);
       if (e.props.bodyColumns >= NARROW) parts.push(skipsLeft((await skipsThisWeek($, now)).length));
-    } else if (missing !== null) parts.push(`active hours need ${missing}`);
+    } else if (lack !== null) parts.push(lack.band);
     else if (off !== null) parts.push(`off hours since ${clockTime(off)}`);
     else if (isAhead && s.restAt !== null) parts.push(`rest at ${clockTime(Date.parse(s.restAt))}`);
     else if (e.props.bodyColumns >= NARROW && s.activeMin > 0) parts.push(`${formatMinutes(s.activeMin)} today`);
