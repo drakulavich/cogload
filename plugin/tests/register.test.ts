@@ -2284,7 +2284,8 @@ describe("active hours", () => {
       expect(await band($)).toBe(`● Calm · active hours need ${missing}`);
       expect(await typed($, "plan")).toEqual({ text: "plan" });
       await clock.advance(3000);
-      expect(offToasts(toasts)).toEqual([`Active hours need ${missing} too. Pick it in /config.`]);
+      // AFTER's line counts 15 decisions.
+      expect(toasts).toEqual([`Active hours need ${missing} too. Pick it in /config.`, "15 decisions this hour. Batch the questions, or let one agent wait."]);
     });
   }
 
