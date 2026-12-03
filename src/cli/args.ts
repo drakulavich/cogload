@@ -1,5 +1,5 @@
 import { localDate } from "../lib/metrics/index.ts";
-import { instantOf, type RestEvent } from "../lib/rests/index.ts";
+import { type Focus, instantOf, type RestEvent } from "../lib/rests/index.ts";
 
 export const USAGE = `usage: cogload [window]                 the last 7 days, one cell per hour
        cogload today|yesterday|<date>   one day, one row per active hour
@@ -8,6 +8,8 @@ export const USAGE = `usage: cogload [window]                 the last 7 days, o
        cogload status                   write today's load for a status line
        cogload rest start|lift --at <instant>
                                         record a rest, for the plugin
+       cogload focus in|unknown --at <instant>
+                                        record terminal focus, for the plugin
 
 window:
   --days <N>        the last N days, 1..90; with --to, N days ending there
@@ -32,7 +34,7 @@ bugs, ideas and a star: github.com/drakulavich/cogload`;
 export const HINT = "run 'cogload --help' for usage";
 
 export type Args = {
-  command: "grid" | "day" | "card" | "trend" | "status" | "rest";
+  command: "grid" | "day" | "card" | "trend" | "status" | "rest" | "focus";
   to: string;
   days: number;
   explain: boolean;
@@ -43,6 +45,7 @@ export type Args = {
   verbose: boolean;
   cache: boolean;
   rest: { event: RestEvent; at: number } | null;
+  focus: { focus: Focus; at: number } | null;
 };
 
 export class UsageError extends Error {}
@@ -112,6 +115,7 @@ export function parseArgs(argv: string[], now: Date, env: Record<string, string 
     verbose: false,
     cache: true,
     rest: null,
+    focus: null,
   };
   let days: string | null = null;
   let from: string | null = null;
@@ -203,7 +207,8 @@ export function parseArgs(argv: string[], now: Date, env: Record<string, string 
     }
   }
   if (positional[0] === "rest") return restArgs(a, positional.slice(1), at, given);
-  if (at !== null) throw new UsageError("--at applies to rest only");
+  if (positional[0] === "focus") return focusArgs(a, positional.slice(1), at, given);
+  if (at !== null) throw new UsageError("--at applies to rest and focus only");
   if (positional.length > 1) throw new UsageError(`unexpected argument${named(positional[1]!)}`);
   const [word] = positional;
   if (word === undefined) a.command = "grid";
@@ -251,4 +256,10 @@ function restArgs(a: Args, words: string[], at: string | null, given: Set<string
   const [event, extra] = words;
   if ((event !== "start" && event !== "lift") || extra !== undefined) throw new UsageError("rest takes start or lift");
   return { ...a, command: "rest", rest: { event, at: atOf("rest", at, given) } };
+}
+
+function focusArgs(a: Args, words: string[], at: string | null, given: Set<string>): Args {
+  const [focus, extra] = words;
+  if ((focus !== "in" && focus !== "unknown") || extra !== undefined) throw new UsageError("focus takes in or unknown");
+  return { ...a, command: "focus", focus: { focus, at: atOf("focus", at, given) } };
 }

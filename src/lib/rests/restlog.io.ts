@@ -3,6 +3,8 @@ import { chmod, mkdir, open, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { RestEvent } from "./rests.ts";
 
+export type Focus = "in" | "unknown";
+
 const dirOf = (home: string) => join(home, ".claude", "cogload");
 
 // O_APPEND and one write of under 64 bytes: two sessions appending at once each land a whole line.
@@ -26,6 +28,9 @@ async function appendLine(file: string, line: object, failed: string, env: NodeJ
 
 export const appendRest = (event: RestEvent, at: number, env: NodeJS.ProcessEnv): Promise<void> =>
   appendLine("rests.jsonl", { at: new Date(at).toISOString(), event }, "cannot write the rests log", env);
+
+export const appendFocus = (focus: Focus, at: number, env: NodeJS.ProcessEnv): Promise<void> =>
+  appendLine("focus.jsonl", { at: new Date(at).toISOString(), focus }, "cannot write the focus log", env);
 
 // A log that is missing or unreadable reads as none: trend then shows no rest columns.
 export async function readRests(env: NodeJS.ProcessEnv): Promise<string | null> {

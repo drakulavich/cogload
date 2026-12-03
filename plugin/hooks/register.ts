@@ -327,6 +327,15 @@ const run = async ($: EngineInterface, args: string[]) => {
 // Not awaited: a slow or missing cogload never holds up a rest or a prompt.
 const logRest = ($: EngineInterface, event: "start" | "lift", at: number) => run($, ["rest", event, "--at", new Date(at).toISOString()]);
 
+const FOCUS = { plugin: "engine", key: "focus" } as const;
+
+// A blurred window writes nothing; no value at all is as unknown as `unknown`.
+const logFocus = async ($: EngineInterface) => {
+  const { value } = await $.state.get(FOCUS);
+  if (value === "blurred") return;
+  await run($, ["focus", value === "focused" ? "in" : "unknown", "--at", new Date(await $.clock.now()).toISOString()]);
+};
+
 const take = async ($: EngineInterface, s: Status) => {
   await startRestIfDue($, s);
   await update($, status, () => s);
@@ -430,6 +439,7 @@ export const register: Register = (on, options) => {
       .catch(() => {});
     minute?.cancel();
     minute = $.clock.every(REFRESH_MS, () => {
+      logFocus($).catch(() => {});
       sendQueued($)
         .catch(() => {})
         .then(() => tick($))

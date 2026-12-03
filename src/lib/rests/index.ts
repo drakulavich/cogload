@@ -1,2 +1,2 @@
 export { instantOf, type RestEvent, type RestLog, restsOf } from "./rests.ts";
-export { appendRest, readRests } from "./restlog.io.ts";
+export { appendFocus, appendRest, type Focus, readRests } from "./restlog.io.ts";
