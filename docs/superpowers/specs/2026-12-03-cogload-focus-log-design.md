@@ -37,13 +37,14 @@ After this change:
    unawaited.
 3. Nothing reads the log in cogload. The comparison for #281 is a one-off
    script over the log and the transcripts, kept out of the repo. It takes
-   each rest the gap rule counts while an agent wrote, and splits the minutes
-   of its gap three ways: a minute with an `in` line is focused, one with only
-   `unknown` lines is unknown, and one with neither is not focused. It posts
-   on #281, per Mac, how many of those rests had ten or more minutes not
-   focused, which a focus rule would keep as rests, how many had none, which
-   it would count as work, and how many had unknown minutes. The owner picks
-   the rule from those counts.
+   each rest the gap rule counts while an agent wrote, and reads each minute
+   of its gap: a minute with an `in` line is focused, one with only
+   `unknown` lines is unknown, and one with neither is away. A rest with an
+   unknown minute is counted apart. The others go by their longest run of
+   consecutive away minutes: ten or more (a focus rule keeps the rest), one
+   to nine (it would not, though the person left), or none (counted as work).
+   It posts those four counts on #281 per Mac, and the owner picks the rule
+   from them.
 
 A sample says only "a Claude Code window was focused in this minute". It
 needs no identity and no order: two sessions in one window write two lines
@@ -75,8 +76,14 @@ sequenceDiagram
   process is busy). That minute has no line and counts as not focused. A
   sleeping Mac has no one at it either.
 - **Focus held for part of a minute.** A tick sees the focus at one instant,
-  so a minute counts focused or not by that instant. Ten minutes is the
-  shortest gap judged, so one minute is at most a tenth of it.
+  so a minute counts focused or away by that instant, and the count is an
+  estimate of the time focused. Each minute can be wrong, not only one per
+  gap: a person who glances at the terminal every minute may be read as
+  focused throughout, or as away throughout. The ticks run on the plugin's
+  own clock, not on the person's switches, so such misreads go both ways and
+  do not lean the counts toward one rule. Edges with times would be exact,
+  but three review rounds showed their per-session lifecycle to be the larger
+  risk; the owner decides from counts in the hundreds, not from one rest.
 - **A session started before the update** writes nothing. Restarting the
   sessions ends it, as for the rests log.
 - **cogload is older than the plugin.** `focus` is an unknown command, exits
