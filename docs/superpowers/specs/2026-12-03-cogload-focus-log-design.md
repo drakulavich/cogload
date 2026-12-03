@@ -30,7 +30,9 @@ After this change:
    `{"at":"2026-12-03T10:00:00.000Z","focus":"in"}`, 47 bytes with its
    newline (an `unknown` line 52). A time and one word: no session, path or
    title.
-2. The plugin's minute timer (`REFRESH_MS`, one per session, started in
+2. Only with the plugin setting `focusLog` turned on (`/config
+   cognitive-load.focusLog=true`, a boolean in `userConfig`, `false` by
+   default), the plugin's minute timer (`REFRESH_MS`, one per session, started in
    `session.start`) reads the engine's `focus` on each tick. `focused` runs
    `focus in`, `blurred` runs nothing, and anything else (`unknown`, or no
    value where the host serves none) runs `focus unknown`,
@@ -42,6 +44,9 @@ After this change:
    counts on #281 per Mac. How it treats partial minutes, unknown minutes
    and the days before logging began is that script's to settle on #281,
    with the data in hand; this spec only has to record the samples.
+
+Nobody who has not turned the setting on gets a file, a process or a line:
+the log is for the owner's two Macs and #281, not for every user.
 
 A sample says only "a Claude Code window was focused in this minute". It
 needs no identity and no order: two sessions in one window write two lines
@@ -125,6 +130,9 @@ lands; that spec either uses the log or removes the writer and the file.
   at `unknown` or with no value the same with `unknown`, at `blurred` no
   `focus` call. A
   `focus` call that never returns does not hold up the tick's `status` work.
+- `claude plugin test plugin`: with `focusLog` left at its default, a tick
+  with `focus` at `focused` runs no `focus` call; the cases above run with
+  `focusLog: true`.
 - `bun run check` passes.
 - After release, on both Macs: a day of work leaves `in` lines in
   `~/.claude/cogload/focus.jsonl`; its line count goes on #281 in place of

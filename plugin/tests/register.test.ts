@@ -2358,12 +2358,22 @@ describe("active hours", () => {
 
 describe("focus log", () => {
   const focusRuns = () => rests.filter((r) => r[1] === "focus");
+  const ON = { options: { focusLog: true } } as const;
+
+  test("with the focus log left off, a focused minute runs no cogload focus", async ($, on) => {
+    engine(on, [read(CALM_20), read(CALM_20)], [], [], { welcomed: true });
+    focus = "focused";
+    await start($);
+    await clock.advance(60_000);
+    expect(focusRuns()).toEqual([]);
+  });
+
   for (const [value, word] of [
     ["focused", "in"],
     ["unknown", "unknown"],
     [undefined, "unknown"],
   ] as const) {
-    test(`a minute with the engine's focus ${value} runs cogload focus ${word}`, async ($, on) => {
+    test(`a minute with the engine's focus ${value} runs cogload focus ${word}`, ON, async ($, on) => {
       engine(on, [read(CALM_20), read(CALM_20)], [], [], { welcomed: true });
       focus = value;
       await start($);
@@ -2372,7 +2382,7 @@ describe("focus log", () => {
     });
   }
 
-  test("a minute with the window blurred runs no cogload focus", async ($, on) => {
+  test("a minute with the window blurred runs no cogload focus", ON, async ($, on) => {
     engine(on, [read(CALM_20), read(CALM_20)], [], [], { welcomed: true });
     await start($);
     await clock.advance(60_000);
@@ -2380,7 +2390,7 @@ describe("focus log", () => {
     expect(runCount).toBe(2);
   });
 
-  test("a cogload focus that never returns holds up no status run", async ($, on) => {
+  test("a cogload focus that never returns holds up no status run", ON, async ($, on) => {
     engine(on, [read(CALM_20), read(CALM_20), read(CALM_20)], [], [], { welcomed: true });
     focus = "focused";
     restHangs = true;

@@ -34,7 +34,8 @@ title.
   are never removed.
 - `~/.claude/cogload/focus.jsonl`: one line for each minute a Claude Code
   window had the focus, or could not say, with its time and the word `in` or
-  `unknown`, written by `cogload focus` when the plugin runs it. Nothing else
+  `unknown`, written by `cogload focus` when the plugin runs it, which it does
+  only with `focusLog` turned on in `/config` (off by default). Nothing else
   is in a line, and lines are never removed.
 - `~/Downloads/cogload-card.png`, or the path you give with `--out`, when you
   run `cogload card`. While

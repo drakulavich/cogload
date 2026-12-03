@@ -424,6 +424,7 @@ const tick = async ($: EngineInterface) => {
 export const register: Register = (on, options) => {
   const hours = hoursOf(options);
   const lack = lackOf(options);
+  const isFocusLogged = options.focusLog === true;
   let minute: Timer | null = null;
   // Not awaited: the engine holds the turn until these hooks return.
   on("session.start", async ($, e, next) => {
@@ -439,7 +440,7 @@ export const register: Register = (on, options) => {
       .catch(() => {});
     minute?.cancel();
     minute = $.clock.every(REFRESH_MS, () => {
-      logFocus($).catch(() => {});
+      if (isFocusLogged) logFocus($).catch(() => {});
       sendQueued($)
         .catch(() => {})
         .then(() => tick($))
