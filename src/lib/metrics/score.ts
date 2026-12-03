@@ -21,7 +21,7 @@ const LEVELS: readonly { max: number; level: Level }[] = [
 
 const BY_WEIGHT = (Object.keys(WEIGHTS) as Part[]).sort((a, b) => WEIGHTS[b] - WEIGHTS[a]);
 
-const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
+const clamp01 = (x: number): number => Math.min(1, x);
 
 export function levelOf(index: number): Level {
   for (const l of LEVELS) if (index <= l.max) return l.level;
