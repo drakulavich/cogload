@@ -2418,6 +2418,13 @@ describe("active hours", () => {
     });
   }
 
+  test("/cogload has no after-hours line once active hours are off", async ($, on) => {
+    const { store } = await setup($, on, 20);
+    store.offHoursPrompts = [{ week: weekOf(clock.now()), typed: 5, remote: 0 }];
+    todayRuns = [{ stdout: "{}" }];
+    expect(await cogload($)).toBe("Nothing scored this hour.");
+  });
+
   test("/cogload has no after-hours line without an entry for this week", HOURS, async ($, on) => {
     const { store } = await setup($, on, 20);
     store.offHoursPrompts = [{ week: weekOf(clock.now()) - 7 * DAY_MS, typed: 5, remote: 0 }];
