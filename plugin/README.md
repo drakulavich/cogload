@@ -90,8 +90,11 @@ cogload 0.19.0 or newer, with [Bun](https://bun.sh) on the machine.
 
 ## Programs, hooks and what leaves the plugin
 
-- **Programs.** It runs two commands, both from the cogload you installed:
-  `cogload status` and `cogload today --json`. The program is `cogload` on
+- **Programs.** It runs four commands, all from the cogload you installed:
+  `cogload status`, `cogload today --json`, `cogload rest` when a rest
+  starts or a skip lifts one, and, only with `focusLog` on in `/config`,
+  `cogload focus` once a minute while a Claude Code window has the focus or
+  cannot say. The program is `cogload` on
   Claude Code's `PATH`, or `~/.bun/bin/cogload` when the `PATH` has none,
   which is why the command is not one fixed string. It runs nothing else.
 - **Hooks.** `session.start` and `turn.complete` refresh the reading;

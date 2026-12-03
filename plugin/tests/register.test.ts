@@ -61,9 +61,11 @@ let commands: string[] = [];
 let todayRuns: Run[] = [];
 let binRuns: Run[] = [];
 let calls: string[][] = [];
-// Each `cogload rest` run, apart from the status runs; restHangs keeps every one of them running.
+// Each `cogload rest` and `cogload focus` run, apart from the status runs; restHangs keeps every one of them running.
 let rests: string[][] = [];
 let restHangs = false;
+// The engine's `focus` as `$.state.get` answers it.
+let focus: string | undefined = "blurred";
 let paths: (string | undefined)[] = [];
 let sent: string[] = [];
 let notes: string[] = [];
@@ -94,6 +96,7 @@ const engine = (
   calls = [];
   rests = [];
   restHangs = false;
+  focus = "blurred";
   paths = [];
   sent = [];
   notes = [];
@@ -159,8 +162,9 @@ const engine = (
     const { Text } = $.ui.resolve(e);
     return Text({ children: ENGINE_BAND });
   });
+  on("state.get", { plugin: "engine", key: "focus" }, () => ({ value: { value: focus, version: 1 } }));
   on("process.run", async (_$, e) => {
-    if (e.argv[1] === "rest") {
+    if (e.argv[1] === "rest" || e.argv[1] === "focus") {
       rests.push([...e.argv]);
       if (restHangs) await new Promise(() => {});
       return { value: { exitCode: 0, stdout: "", stderr: "", isStdoutTruncated: false, isStderrTruncated: false } };
@@ -2350,6 +2354,52 @@ describe("active hours", () => {
       expect(await band($)).toBe(expected.length === 0 ? "● Calm · 6h00 today" : `● Calm · off hours since ${expected[0]}`);
     });
   }
+});
+
+describe("focus log", () => {
+  const focusRuns = () => rests.filter((r) => r[1] === "focus");
+  const ON = { options: { focusLog: true } } as const;
+
+  test("with the focus log left off, a focused minute runs no cogload focus", async ($, on) => {
+    engine(on, [read(CALM_20), read(CALM_20)], [], [], { welcomed: true });
+    focus = "focused";
+    await start($);
+    await clock.advance(60_000);
+    expect(focusRuns()).toEqual([]);
+  });
+
+  for (const [value, word] of [
+    ["focused", "in"],
+    ["unknown", "unknown"],
+    [undefined, "unknown"],
+  ] as const) {
+    test(`a minute with the engine's focus ${value} runs cogload focus ${word}`, ON, async ($, on) => {
+      engine(on, [read(CALM_20), read(CALM_20)], [], [], { welcomed: true });
+      focus = value;
+      await start($);
+      await clock.advance(60_000);
+      expect(focusRuns()).toEqual([["cogload", "focus", word, "--at", iso(NOW + 60_000)]]);
+    });
+  }
+
+  test("a minute with the window blurred runs no cogload focus", ON, async ($, on) => {
+    engine(on, [read(CALM_20), read(CALM_20)], [], [], { welcomed: true });
+    await start($);
+    await clock.advance(60_000);
+    expect(focusRuns()).toEqual([]);
+    expect(runCount).toBe(2);
+  });
+
+  test("a cogload focus that never returns holds up no status run", ON, async ($, on) => {
+    engine(on, [read(CALM_20), read(CALM_20), read(CALM_20)], [], [], { welcomed: true });
+    focus = "focused";
+    restHangs = true;
+    await start($);
+    await clock.advance(60_000);
+    await clock.advance(60_000);
+    expect(focusRuns()).toHaveLength(2);
+    expect(runCount).toBe(3);
+  });
 });
 
 describe("rests log", () => {

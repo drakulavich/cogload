@@ -26,6 +26,12 @@
       "title": "Active hours end",
       "description": "When your working day ends: off, or a local time as HH:MM, such as 18:00. It may be earlier than the start, for hours across midnight.",
       "default": "off"
+    },
+    "focusLog": {
+      "type": "boolean",
+      "title": "Focus log",
+      "description": "Write each minute a Claude Code window has the focus to ~/.claude/cogload/focus.jsonl, the time only, for issue #281. Off unless you turn it on.",
+      "default": false
     }
   }
 }
