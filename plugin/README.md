@@ -16,7 +16,8 @@ bun add -g @drakulavich/cogload
 /plugin install cognitive-load@cogload
 ```
 
-cogload 0.19.0 or newer, with [Bun](https://bun.sh) on the machine.
+cogload 0.19.0 or newer, with [Bun](https://bun.sh) on the machine. The rests
+log and the decisions warning need cogload 0.22.0, the focus log 0.23.0.
 
 ## Use it
 
@@ -83,8 +84,8 @@ cogload 0.19.0 or newer, with [Bun](https://bun.sh) on the machine.
   after it ends.
 - Its store, a JSON file under Claude Code's configuration directory, keeps
   when the current rest ends, which streak's rest was taken, when the last
-  Fried rest began, the start of each rest for seven days, when four
-  sessions were last active, when the decisions toast and the off-hours toast last showed, the latest reading, which break idea comes next, which one-time notices it has shown, and the time and
+  Fried rest began, the start of each rest for seven days, when the
+  active-sessions toast, the decisions toast and the off-hours toast last showed, the latest reading, which break idea comes next, which one-time notices it has shown, and the time and
   reason of each skip this calendar week. The skip reason is the only text it
   writes to disk.
 
