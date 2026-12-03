@@ -108,7 +108,7 @@ It also makes you rest. After 40 minutes of work without a ten-minute gap, or in
 - **The rests log.** Each rest's start and each skip go into a log, so `cogload trend` adds the rests taken and skipped to each week, from the first full week after the log began.
 - **Active sessions.** When your prompt makes four or more sessions you acted in within thirty minutes, new or resumed, a toast says `6 active sessions in 30 min, 2 with one action. Finish this one before the next.` The prompt goes as usual, and the band shows `6 sessions` while there are four or more. The toast comes back after 20 minutes at five or more sessions, and after an hour at four.
 - **Decisions.** When a prompt you type finds 12 or more decisions in the last sixty minutes, a toast says `12 decisions this hour. Batch the questions, or let one agent wait.`, at most once an hour across all sessions.
-- **Active hours.** Pick them in `/config` and, outside them, the first prompt you type gets `Active hours ended at 18:00. Time to stop for today.` once, as a toast and a system notification, with `off hours since 18:00` in the band. They are off until you pick them.
+- **Active hours.** Pick them in `/config` and, outside them, the first prompt you type gets `Active hours ended at 18:00. Time to stop for today.` once, as a toast and a system notification, with `off hours since 18:00` in the band, and `/cogload` counts the week's prompts sent after them: `After hours this week: 61 prompts, 3 of them through Remote Control.` They are off until you pick them.
 
 ## Privacy
 

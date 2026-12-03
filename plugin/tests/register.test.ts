@@ -2336,6 +2336,95 @@ describe("active hours", () => {
     });
   }
 
+  const weekOf = (at: number) => {
+    const d = new Date(at);
+    d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+    return d.getTime();
+  };
+
+  test("a typed prompt at 20:00 and 07:30 counts, one at 10:00 does not", HOURS, async ($, on) => {
+    const { store } = await setup($, on, 20);
+    await typed($, "plan");
+    const week = weekOf(clock.now());
+    await clock.set(clock.now() + 11.5 * 60 * 60_000);
+    await typed($, "plan");
+    await clock.set(clock.now() + 2.5 * 60 * 60_000);
+    await typed($, "plan");
+    const entries = store.offHoursPrompts as { week: number; typed: number }[];
+    expect(entries.reduce((n, e) => n + e.typed, 0)).toBe(2);
+    expect(entries[0]).toEqual({ week, typed: entries.length === 1 ? 2 : 1, remote: 0 });
+  });
+
+  test("with 22:00-06:00, a prompt at 15:00 counts and one at 23:00 does not", { options: { activeFrom: "22:00", activeUntil: "06:00" } }, async ($, on) => {
+    const { store } = await setup($, on, 15);
+    const week = weekOf(clock.now());
+    await typed($, "plan");
+    await clock.set(clock.now() + 8 * 60 * 60_000);
+    await typed($, "plan");
+    expect(store.offHoursPrompts).toEqual([{ week, typed: 1, remote: 0 }]);
+  });
+
+  test("a phone prompt at 20:00 counts as remote", HOURS, async ($, on) => {
+    const { store } = await setup($, on, 20);
+    await typed($, "plan", "bridge");
+    expect(store.offHoursPrompts).toEqual([{ week: weekOf(clock.now()), typed: 0, remote: 1 }]);
+  });
+
+  test("a prompt held by a rest and the skip that lifts it count 2", HOURS, async ($, on) => {
+    const { store } = await setup($, on, 20);
+    store.restUntil = clock.now() + 10 * 60_000;
+    const week = weekOf(clock.now());
+    expect(await typed($, "plan")).toHaveProperty("drop");
+    await clock.set(clock.now() + 60_000);
+    await typed($, "skip: prod is down, fixing it");
+    expect(store.offHoursPrompts).toEqual([{ week, typed: 2, remote: 0 }]);
+  });
+
+  test("a prompt in a new week adds an entry and keeps last week's", HOURS, async ($, on) => {
+    const { store } = await setup($, on, 20);
+    const week = weekOf(clock.now());
+    store.offHoursPrompts = [{ week: week - 7 * DAY_MS, typed: 4, remote: 1 }];
+    await typed($, "plan");
+    expect(store.offHoursPrompts).toEqual([
+      { week: week - 7 * DAY_MS, typed: 4, remote: 1 },
+      { week, typed: 1, remote: 0 },
+    ]);
+  });
+
+  test("another session's count landing first is kept", HOURS, async ($, on) => {
+    const { store } = await setup($, on, 20);
+    const week = weekOf(clock.now());
+    rivals.set("offHoursPrompts", () => [{ week, typed: 0, remote: 1 }]);
+    await typed($, "plan");
+    expect(store.offHoursPrompts).toEqual([{ week, typed: 1, remote: 1 }]);
+  });
+
+  test("without active hours, a prompt at 20:00 counts nothing", async ($, on) => {
+    const { store } = await setup($, on, 20);
+    await typed($, "plan");
+    expect(store.offHoursPrompts).toBeUndefined();
+  });
+
+  for (const [typedN, remote, line] of [
+    [58, 3, "After hours this week: 61 prompts, 3 of them through Remote Control."],
+    [1, 0, "After hours this week: 1 prompt."],
+  ] as const) {
+    test(`/cogload with ${typedN} typed and ${remote} remote, and no rest this week`, HOURS, async ($, on) => {
+      const { store } = await setup($, on, 20);
+      store.offHoursPrompts = [{ week: weekOf(clock.now()), typed: typedN, remote }];
+      todayRuns = [{ stdout: "{}" }];
+      expect(await cogload($)).toBe(`Nothing scored this hour.\n${line}`);
+    });
+  }
+
+  test("/cogload has no after-hours line without an entry for this week", HOURS, async ($, on) => {
+    const { store } = await setup($, on, 20);
+    store.offHoursPrompts = [{ week: weekOf(clock.now()) - 7 * DAY_MS, typed: 5, remote: 0 }];
+    todayRuns = [{ stdout: "{}" }];
+    expect(await cogload($)).toBe("Nothing scored this hour.");
+  });
+
   test("one bound set keeps a running rest's part in the band", { options: { activeFrom: "09:00", activeUntil: "off" } }, async ($, on) => {
     engine(on, [read(CALM_DUE)], [], [], { welcomed: true });
     await start($);

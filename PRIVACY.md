@@ -55,6 +55,9 @@ title.
   notices it has shown, and the time and reason of each `skip:` for
   seven days. The skip reason you type is the only text it writes to disk.
   Entries older than seven days are dropped the next time it writes them.
+  With active hours set, it also keeps, for every week, how many prompts were
+  sent outside them, typed and through Remote Control: two numbers a week,
+  kept until you remove the plugin.
 - It runs `cogload rest` when a rest starts and when a skip lifts it, which
   writes the log above.
 - It runs `cogload status` and `cogload today --json` on your machine and keeps
