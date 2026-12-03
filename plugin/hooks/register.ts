@@ -1,5 +1,5 @@
 import { atom, read, update } from "claude-code";
-import type { EngineInterface, Register } from "claude-code";
+import type { EngineInterface, Register, Timer } from "claude-code";
 
 import type { Level, Status } from "../types";
 import { badOf, type Hours, hoursOf, missingOf, offSince } from "./hours";
@@ -415,6 +415,7 @@ const tick = async ($: EngineInterface) => {
 export const register: Register = (on, options) => {
   const hours = hoursOf(options);
   const lack = lackOf(options);
+  let minute: Timer | null = null;
   // Not awaited: the engine holds the turn until these hooks return.
   on("session.start", async ($, e, next) => {
     const result = await next(e);
@@ -427,7 +428,8 @@ export const register: Register = (on, options) => {
       .catch(() => {})
       .then(() => refresh($))
       .catch(() => {});
-    $.clock.every(REFRESH_MS, () => {
+    minute?.cancel();
+    minute = $.clock.every(REFRESH_MS, () => {
       sendQueued($)
         .catch(() => {})
         .then(() => tick($))
