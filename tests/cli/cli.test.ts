@@ -144,7 +144,7 @@ describe("cli", () => {
     },
   );
 
-  test("a usage error never echoes a path or an escape, only a short plain value", async () => {
+  test("a usage error never echoes a path or an escape", async () => {
     const line = async (...args: string[]) => (await first(...args))[1];
     expect(await line(join(root, "secret"))).toBe("cogload: unknown command (try today, yesterday, a date, card, trend or status)");
     expect(await line("--to", "/Users/someone/2026-09-14")).toBe("cogload: --to must be YYYY-MM-DD, today or yesterday");
@@ -153,7 +153,7 @@ describe("cli", () => {
     expect(await line("--days", "seven")).toBe("cogload: --days must be 1..90");
   });
 
-  test("a usage error echoes a value only in the shape the flag expects, never a file name", async () => {
+  test("a usage error echoes a value only in the shape the flag expects, so not secret.txt", async () => {
     const line = async (...args: string[]) => (await first(...args))[1];
     expect(await line("--to", "secret.txt")).toBe("cogload: --to must be YYYY-MM-DD, today or yesterday");
     expect(await line("--from", "secret.txt")).toBe("cogload: --from must be YYYY-MM-DD, today or yesterday");
