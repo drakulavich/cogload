@@ -4,8 +4,9 @@
 # real transcripts: the plugin runs `cogload` from PATH, and the sandbox's bin/cogload
 # reads only the fixture. Claude Code itself runs under your own account, since a
 # temporary HOME opens its first-run screen; the plugin's store goes to a throwaway
-# directory so your rests and overrides are not touched, and your status line is
-# switched off for the run.
+# directory so your rests and skips are not touched, and your user settings (status
+# line, language, other plugins) are left out of the run. The launch line unsets the
+# CLAUDE* variables a Claude Code session passes down, so it can be recorded from one.
 #
 # 1. Once: create /tmp/cogload-demo and trust it in Claude Code (run `claude` there and
 #    answer yes), so the recording opens on the prompt, not on the trust question.
@@ -17,8 +18,11 @@
 #      DIR=$(bun scripts/demo-fixture.ts)
 #      PATH="$DIR/bin:$PATH" CLAUDE_CODE_PLUGIN_CACHE_DIR=$(mktemp -d) vhs assets/plugin.tape
 #
-#    Nothing is sent to the model: the held prompt is dropped, the override line alone
-#    only lifts the rest, and /cogload is the plugin's own command.
+#    One turn goes to the model: the skip line alone lifts the rest and sends only
+#    that, so the reply is a line about the lifted rest and varies between runs. The
+#    held prompt is dropped, and /cogload is the plugin's own command. The sandbox has
+#    six sessions in the last 30 minutes and 12 decisions, so the reading after the skip
+#    brings the decisions toast and then the active-sessions one.
 #
 # 3. The WebP, budgets and ffmpeg steps are the same as in assets/demo.tape, with
 #    plugin.mp4 and plugin.webp.
@@ -34,7 +38,7 @@ Set Height 800
 Set FontSize 22
 
 Hide
-Type `P="$PWD/plugin"; cd /tmp/cogload-demo && clear && claude --plugin-dir "$P" --settings '{"statusLine":{"type":"command","command":"true"}}'`
+Type `unset $(compgen -e | grep "^CLAUDE" | grep -v PLUGIN_CACHE_DIR); P="$PWD/plugin"; cd /tmp/cogload-demo && clear && claude --plugin-dir "$P" --setting-sources project --settings '{"permissions":{"defaultMode":"default"}}'`
 Enter
 Sleep 10s
 Show
@@ -42,21 +46,24 @@ Show
 # 1. the band: the level, and a rest that has just started
 Sleep 3s
 
-# 2. a prompt during the rest is held and goes back into the box
+# 2. a prompt during the rest is queued: it stays in the box and goes when the rest ends
 Type "add a retry to the fetch call"
 Sleep 400ms
 Enter
-Sleep 4s
+Sleep 4500ms
 
-# 3. an override with a reason lifts the rest
+# 3. a skip with a reason lifts the rest and gives the prompt back; the prompt's reading
+#    brings the decisions toast, then the active-sessions toast, and `6 sessions` in the band
 Ctrl+U
 Sleep 400ms
-Type "override: prod is down, fixing it"
+Type "skip: prod is down, fixing it"
 Sleep 400ms
 Enter
-Sleep 3500ms
+Sleep 7s
 
-# 4. what drives the hour, and the week's rests taken and pushed through
+# 4. what drives the hour, and the week's rests taken and skipped
+Ctrl+U
+Sleep 400ms
 Type "/cogload"
 Sleep 800ms
 Enter

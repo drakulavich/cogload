@@ -65,9 +65,27 @@ for (let m = 46; m >= 6; m -= 8) {
   b.push(prompt(ago(m), B));
   b.push(assistantText(ago(m - 1), B, 1500, nextRequestId()));
 }
+// Four more sessions in the last thirty minutes, two of them with one action, so the
+// plugin's recording shows the active-sessions toast and `6 sessions` in the band.
+const C = "cccccccc-3333-4333-8333-333333333333";
+const D = "dddddddd-4444-4444-8444-444444444444";
+const E = "eeeeeeee-5555-4555-8555-555555555555";
+const F = "ffffffff-6666-4666-8666-666666666666";
+const busy = (sid: string, from: number) => {
+  const lines = [mode(sid, "default")];
+  for (let m = from; m >= from - 16; m -= 4) {
+    lines.push(prompt(ago(m), sid));
+    lines.push(question(ago(m - 1), sid));
+  }
+  return lines;
+};
 await writeTree(projects, [
   { path: `-Users-me-proj-today-a/${today}-${A}.jsonl`, lines: a, mtime: ago(4) },
   { path: `-Users-me-proj-today-b/${today}-${B}.jsonl`, lines: b, mtime: ago(6) },
+  { path: `-Users-me-proj-today-c/${today}-${C}.jsonl`, lines: busy(C, 27), mtime: ago(10) },
+  { path: `-Users-me-proj-today-d/${today}-${D}.jsonl`, lines: busy(D, 25), mtime: ago(8) },
+  { path: `-Users-me-proj-today-e/${today}-${E}.jsonl`, lines: [mode(E, "default"), prompt(ago(22), E)], mtime: ago(22) },
+  { path: `-Users-me-proj-today-f/${today}-${F}.jsonl`, lines: [mode(F, "default"), prompt(ago(14), F)], mtime: ago(14) },
 ]);
 
 // The trailing --projects wins whatever the tape types, and the CLI accepts flags in any
