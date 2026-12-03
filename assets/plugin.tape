@@ -5,7 +5,9 @@
 # reads only the fixture. Claude Code itself runs under your own account, since a
 # temporary HOME opens its first-run screen; the plugin's store goes to a throwaway
 # directory so your rests and skips are not touched, and your user settings (status
-# line, language, other plugins) are left out of the run. The launch line unsets the
+# line, language, other plugins) are left out of the run. The active hours are set to
+# have ended an hour before the recording, so its prompts fall in the off hours.
+# vhs 0.12.1 records it; 0.12.0 wrote no file (see assets/demo.tape). The launch line unsets the
 # CLAUDE* variables a Claude Code session passes down, so it can be recorded from one.
 #
 # 1. Once: create /tmp/cogload-demo and trust it in Claude Code (run `claude` there and
@@ -38,22 +40,26 @@ Set Height 800
 Set FontSize 22
 
 Hide
-Type `unset $(compgen -e | grep "^CLAUDE" | grep -v PLUGIN_CACHE_DIR); P="$PWD/plugin"; cd /tmp/cogload-demo && clear && claude --plugin-dir "$P" --setting-sources project --settings '{"permissions":{"defaultMode":"default"}}'`
+Type `unset $(compgen -e | grep "^CLAUDE" | grep -v PLUGIN_CACHE_DIR); P="$PWD/plugin"; H="{\"activeFrom\":\"$(date -v+1H +%H:00)\",\"activeUntil\":\"$(date -v-1H +%H:00)\"}"`
 Enter
-Sleep 10s
+Type `cd /tmp/cogload-demo && clear && claude --plugin-dir "$P" --setting-sources project --settings "{\"permissions\":{\"defaultMode\":\"default\"},\"pluginConfigs\":{\"cognitive-load@inline\":{\"options\":$H}}}"`
+Enter
+Sleep 1500ms
 Show
 
-# 1. the band: the level, and a rest that has just started
-Sleep 3s
+# 1. the welcome toast, then the rest starts: its toast, and the band with the rest's end
+Sleep 7s
 
-# 2. a prompt during the rest is queued: it stays in the box and goes when the rest ends
+# 2. the first prompt after the active hours gets their toast; during the rest it is
+#    queued: it stays in the box and goes when the rest ends
 Type "add a retry to the fetch call"
 Sleep 400ms
 Enter
-Sleep 4500ms
+Sleep 5s
 
 # 3. a skip with a reason lifts the rest and gives the prompt back; the prompt's reading
-#    brings the decisions toast, then the active-sessions toast, and `6 sessions` in the band
+#    brings the decisions toast, then the active-sessions toast; the band shows `6 sessions`
+#    and the off hours
 Ctrl+U
 Sleep 400ms
 Type "skip: prod is down, fixing it"
