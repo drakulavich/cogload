@@ -5,6 +5,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-03
+
+### Added
+- An opt-in focus log: with `/config cognitive-load.focusLog=true`, the
+  plugin writes each minute a Claude Code window has the focus to
+  `~/.claude/cogload/focus.jsonl`, the time only, through the new
+  `cogload focus`. Off by default. Plugin 0.19.0. (#281, #320)
+
 ## [0.22.1] - 2026-12-03
 
 ### Changed
