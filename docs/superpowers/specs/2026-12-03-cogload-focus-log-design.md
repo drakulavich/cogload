@@ -36,17 +36,12 @@ After this change:
    value where the host serves none) runs `focus unknown`,
    with `now` from `$.clock`, through the same `run()` as `rest start`,
    unawaited.
-3. Nothing reads the log in cogload. The comparison for #281 is a one-off
-   script over the log and the transcripts, kept out of the repo. It takes
-   each rest the gap rule counts while an agent wrote, and reads each whole
-   clock minute inside its gap (a minute the gap only partly covers is
-   left out, so a gap of 10:00:59 to 10:12:01 has eleven): a minute with an `in` line is focused, one with only
-   `unknown` lines is unknown, and one with neither is away. A rest with an
-   unknown minute is counted apart. The others go by their longest run of
-   consecutive away minutes: ten or more (a focus rule keeps the rest), one
-   to nine (it would not, though the person left), or none (counted as work).
-   It posts those four counts on #281 per Mac, and the owner picks the rule
-   from them.
+3. Nothing reads the log in cogload. After two weeks a one-off script, kept
+   out of the repo, sets each rest the gap rule counted while an agent wrote
+   against the minutes the log says a terminal was focused, and posts the
+   counts on #281 per Mac. How it treats partial minutes, unknown minutes
+   and the days before logging began is that script's to settle on #281,
+   with the data in hand; this spec only has to record the samples.
 
 A sample says only "a Claude Code window was focused in this minute". It
 needs no identity and no order: two sessions in one window write two lines
@@ -82,10 +77,9 @@ sequenceDiagram
   estimate of the time focused. Each minute can be wrong, not only one per
   gap: a person who glances at the terminal every minute may be read as
   focused throughout, or as away throughout. Which way and how far this
-  leans the counts is unknown, so the post on #281 says they are sampled
-  once a minute. Edges with times would be exact,
-  but three review rounds showed their per-session lifecycle to be the larger
-  risk; the owner decides from counts over many rests (75 and 372 in the last 30 days), not from one.
+  leans a count is unknown, and the post on #281 says so. Focus changes
+  with their times would be exact, but then every session's start, end,
+  reload and crash needs an identity and a rule of its own.
 - **A session started before the update** writes nothing. Restarting the
   sessions ends it, as for the rests log.
 - **cogload is older than the plugin.** `focus` is an unknown command, exits
@@ -122,8 +116,8 @@ lands; that spec either uses the log or removes the writer and the file.
 - `tests/cli/focus-cli.test.ts`, through the CLI only: `focus in` and
   `focus unknown` write `{"at":"2026-12-03T10:00:00.000Z","focus":"in"}` and
   the `unknown` line in the order called, and leave `rests.jsonl` absent.
-  `focus out`, `focus in` with no `--at`, `--at -x` and
-  `--at /private/example` exit 2 and leave no file, and stderr holds no
+  `focus out`, `focus in` with no `--at`, `--at -x`,
+  `--at 2026-02-30T10:00:00Z` and `--at /private/example` exit 2 and leave no file, and stderr holds no
   value and no `/`. With `HOME` pointing at a file, `focus in` exits 1 with
   `cannot write the focus log` and no path.
 - `claude plugin test plugin`, argv compared whole: a tick with the engine's
