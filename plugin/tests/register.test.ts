@@ -2428,19 +2428,17 @@ describe("active hours", () => {
     });
   }
 
-  test("/cogload has no after-hours line once active hours are off", async ($, on) => {
-    const { store } = await setup($, on, 20);
-    store.offHoursPrompts = [{ week: weekOf(clock.now()), typed: 5, remote: 0 }];
-    todayRuns = [{ stdout: "{}" }];
-    expect(await cogload($)).toBe("Nothing scored this hour.");
-  });
-
-  test("/cogload has no after-hours line without an entry for this week", HOURS, async ($, on) => {
-    const { store } = await setup($, on, 20);
-    store.offHoursPrompts = [{ week: weekOf(clock.now()) - 7 * DAY_MS, typed: 5, remote: 0 }];
-    todayRuns = [{ stdout: "{}" }];
-    expect(await cogload($)).toBe("Nothing scored this hour.");
-  });
+  for (const [name, options, weeksAgo] of [
+    ["once active hours are off", {}, 0],
+    ["without an entry for this week", HOURS, 1],
+  ] as const) {
+    test(`/cogload has no after-hours line ${name}`, options, async ($, on) => {
+      const { store } = await setup($, on, 20);
+      store.offHoursPrompts = [{ week: weekOf(clock.now()) - weeksAgo * 7 * DAY_MS, typed: 5, remote: 0 }];
+      todayRuns = [{ stdout: "{}" }];
+      expect(await cogload($)).toBe("Nothing scored this hour.");
+    });
+  }
 
   test("one bound set keeps a running rest's part in the band", { options: { activeFrom: "09:00", activeUntil: "off" } }, async ($, on) => {
     engine(on, [read(CALM_DUE)], [], [], { welcomed: true });
