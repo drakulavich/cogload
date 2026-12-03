@@ -32,13 +32,15 @@ After this change:
    title.
 2. The plugin's minute timer (`REFRESH_MS`, one per session, started in
    `session.start`) reads the engine's `focus` on each tick. `focused` runs
-   `focus in`, `unknown` runs `focus unknown`, and `blurred` runs nothing,
+   `focus in`, `blurred` runs nothing, and anything else (`unknown`, or no
+   value where the host serves none) runs `focus unknown`,
    with `now` from `$.clock`, through the same `run()` as `rest start`,
    unawaited.
 3. Nothing reads the log in cogload. The comparison for #281 is a one-off
    script over the log and the transcripts, kept out of the repo. It takes
-   each rest the gap rule counts while an agent wrote, and reads each minute
-   of its gap: a minute with an `in` line is focused, one with only
+   each rest the gap rule counts while an agent wrote, and reads each whole
+   clock minute inside its gap (a minute the gap only partly covers is
+   left out, so a gap of 10:00:59 to 10:12:01 has eleven): a minute with an `in` line is focused, one with only
    `unknown` lines is unknown, and one with neither is away. A rest with an
    unknown minute is counted apart. The others go by their longest run of
    consecutive away minutes: ten or more (a focus rule keeps the rest), one
@@ -79,9 +81,9 @@ sequenceDiagram
   so a minute counts focused or away by that instant, and the count is an
   estimate of the time focused. Each minute can be wrong, not only one per
   gap: a person who glances at the terminal every minute may be read as
-  focused throughout, or as away throughout. The ticks run on the plugin's
-  own clock, not on the person's switches, so such misreads go both ways and
-  do not lean the counts toward one rule. Edges with times would be exact,
+  focused throughout, or as away throughout. Which way and how far this
+  leans the counts is unknown, so the post on #281 says they are sampled
+  once a minute. Edges with times would be exact,
   but three review rounds showed their per-session lifecycle to be the larger
   risk; the owner decides from counts over many rests (75 and 372 in the last 30 days), not from one.
 - **A session started before the update** writes nothing. Restarting the
@@ -126,7 +128,8 @@ lands; that spec either uses the log or removes the writer and the file.
   `cannot write the focus log` and no path.
 - `claude plugin test plugin`, argv compared whole: a tick with the engine's
   `focus` at `focused` runs `["cogload", "focus", "in", "--at", new Date(now).toISOString()]`,
-  at `unknown` the same with `unknown`, at `blurred` no `focus` call. A
+  at `unknown` or with no value the same with `unknown`, at `blurred` no
+  `focus` call. A
   `focus` call that never returns does not hold up the tick's `status` work.
 - `bun run check` passes.
 - After release, on both Macs: a day of work leaves `in` lines in
