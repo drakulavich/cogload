@@ -49,13 +49,18 @@ flowchart LR
 
 ## Data and cost
 
-Measured on the owner's Mac over the 28 days to 2026-12-03, with active hours
-taken as 09:00 to 18:00: 162 transcript files, 1008 prompts, 388 of them
-outside those hours. That is about 60 to 100 prompts a week.
+Measured on the owner's two Macs over the 28 days to 2026-12-03, with active
+hours taken as 09:00 to 18:00. Each Mac has its own store, so each counts only
+its own prompts.
 
-| Option | Per write | Kept |
+| Mac | Transcript files | Prompts | Outside the hours | Per week |
+|---|---|---|---|---|
+| Home | 162 | 1008 | 388 | 60 to 100 |
+| Work | 607 | 4802 | 655 | 70 to 300 |
+
+| Option | Per write | Kept, at the work Mac's volume |
 |---|---|---|
-| One `{ at, origin }` per prompt, 28 days | about 30 bytes each | about 390 entries, 12 KB rewritten on each prompt after hours |
+| One `{ at, origin }` per prompt, 28 days | about 30 bytes each | about 660 entries, 20 KB rewritten on each prompt after hours |
 | **One `{ week, typed, remote }` per week, 8 weeks** | about 45 bytes each | 8 entries, under 400 bytes |
 
 The weekly counters answer both issues, because the decision needs weekly
