@@ -12,7 +12,7 @@ In the Syntax [Vibe Health Check](https://ai-health.syntax.fm) survey of develop
 
 ## See your last two weeks
 
-One command draws your last 14 days from the transcripts already on your disk, with nothing installed but [Bun](https://bun.sh) 1.4.2 or newer:
+One command draws your last 14 days from the transcripts already on your disk, with nothing installed but [Bun](https://bun.sh) 1.4.4 or newer:
 
 ```bash
 bunx @drakulavich/cogload@latest card
@@ -30,10 +30,10 @@ No Bun yet: `curl -fsSL https://bun.sh/install | bash` first. macOS draws the ca
 
 Run these in a terminal, or paste this repository's link into Claude Code and ask it to install cogload.
 
-> **For an AI agent installing cogload:** run the block below top to bottom, skipping the Bun step if `bun --version` prints 1.4.2 or newer. Each command is safe to rerun. Then ask the user to restart Claude Code so the plugin loads.
+> **For an AI agent installing cogload:** run the block below top to bottom, skipping the Bun step if `bun --version` prints 1.4.4 or newer. Each command is safe to rerun. Then ask the user to restart Claude Code so the plugin loads.
 
 ```bash
-# Bun 1.4.2 or newer; skip if `bun --version` already prints one
+# Bun 1.4.4 or newer; skip if `bun --version` already prints one
 curl -fsSL https://bun.sh/install | bash
 export PATH="$HOME/.bun/bin:$PATH"
 
@@ -101,7 +101,14 @@ Heating 80 this hour, at the cap: 16 decisions and 13 context switches, 32 promp
 This week: 1 rest taken, 1 skipped (last: "prod is down, fixing it"), 4 skips left.
 ```
 
-It also makes you rest. After 40 minutes of work without a ten-minute gap, or in a Fried hour, it holds your prompts for ten minutes ([why these numbers](docs/how-the-numbers-are-made.md#9-why-40-minutes-and-ten)). A prompt you send then stays in the box and goes when the rest ends, with the next short idea for the break and the minutes left: `Queued for 14:32. Stand up and stretch. 7 min left. It stays in the box, and goes as it reads then.` Until then you can edit it or delete it. Text typed without Enter stays a draft, and a prompt with an attachment, a `skip:` line or a prompt sent after the rest leaves nothing queued. A `skip: <reason>` line at the start or the end of the prompt, the reason three words or more, lifts the rest. You get five skips a calendar week, from Monday 00:00 local time. With none left, a skip gets `The powerbank is empty until Monday: 5 skips this week.` and the rest runs out on its own. Each rest's start and each skip also go into a log, so `cogload trend` adds the rests taken and skipped to each week, from the first full week after the log began. It also warns you when your prompt makes four or more sessions you acted in within thirty minutes, new or resumed: `6 active sessions in 30 min, 2 with one action. Finish this one before the next.` The prompt goes as usual, the band shows `6 sessions` while there are four or more, and the next warning comes only after an hour below four. Pick active hours in `/config` and, outside them, the first prompt you type gets `Active hours ended at 18:00. Time to stop for today.` once, with `off hours since 18:00` in the band; it is off until you pick them.
+It also makes you rest. After 40 minutes of work without a ten-minute gap, or in a Fried hour, it holds your prompts for ten minutes ([why these numbers](docs/how-the-numbers-are-made.md#9-why-40-minutes-and-ten)), and a system notification tells you the rest began.
+
+- **Queued prompts.** A prompt sent during a rest stays in the box and goes when the rest ends, with the next short idea for the break and the minutes left: `Queued for 14:32. Stand up and stretch. 7 min left. It stays in the box, and goes as it reads then.` Until then you can edit it or delete it. Text typed without Enter stays a draft. Nothing is queued from a prompt with an attachment or a `skip:` line, or from one sent after the rest.
+- **Skips.** A `skip: <reason>` line at the start or end of the prompt lifts the rest; the reason needs three words or more. You get five skips a calendar week, from Monday 00:00 local time. With none left, a skip gets `The powerbank is empty until Monday: 5 skips this week.` and the rest runs out on its own.
+- **The rests log.** Each rest's start and each skip go into a log, so `cogload trend` adds the rests taken and skipped to each week, from the first full week after the log began.
+- **Active sessions.** When your prompt makes four or more sessions you acted in within thirty minutes, new or resumed, a toast says `6 active sessions in 30 min, 2 with one action. Finish this one before the next.` The prompt goes as usual, and the band shows `6 sessions` while there are four or more. The toast comes back after 20 minutes at five or more sessions, and after an hour at four.
+- **Decisions.** When a prompt you type finds 12 or more decisions in the last sixty minutes, a toast says `12 decisions this hour. Batch the questions, or let one agent wait.`, at most once an hour across all sessions.
+- **Active hours.** Pick them in `/config` and, outside them, the first prompt you type gets `Active hours ended at 18:00. Time to stop for today.` once, as a toast and a system notification, with `off hours since 18:00` in the band. They are off until you pick them.
 
 ## Privacy
 
