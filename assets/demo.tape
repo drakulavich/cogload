@@ -14,7 +14,7 @@
 #      DIR=$(bun scripts/demo-fixture.ts)
 #      PATH="$DIR/bin:$PATH" TZ=UTC vhs assets/demo.tape
 #
-#    Use vhs 0.11.0. Version 0.12.0 exits 0 and writes no file
+#    Use vhs 0.12.1 or 0.11.0. Version 0.12.0 exits 0 and writes no file
 #    (https://github.com/charmbracelet/vhs/issues/787). vhs drives a real terminal through
 #    ttyd, so `brew install ttyd` first; without it vhs prints one line and leaves the old
 #    file untouched. TZ=UTC is required: the fixture's timestamps are UTC and cogload
