@@ -14,10 +14,11 @@ export type Status = {
   restMin: number;
   activeSessions: number | null;
   singleActionSessions: number | null;
+  decisions: number | null;
 };
 
 declare module "claude-code" {
   interface PluginState {
-    "cognitive-load": { status: Status | null; lastToast: number; held: string[]; queued: boolean; refusalShown: boolean; pending: number };
+    "cognitive-load": { status: Status | null; lastToast: number; held: string[]; queued: boolean; refusalShown: boolean; pending: number; promptAt: number };
   }
 }
