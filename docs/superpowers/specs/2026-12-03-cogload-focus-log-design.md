@@ -37,7 +37,12 @@ After this change:
    `unknown` writes nothing. `session.end` runs `focus out`, so a session
    closed while focused does not leave the terminal focused in the log.
 3. Nothing reads the log in cogload. The comparison for #281 is a one-off
-   script over the log and the transcripts, kept out of the repo.
+   script over the log and the transcripts, kept out of the repo. It takes
+   each rest the gap rule counts while an agent wrote, and counts the minutes
+   of its gap with no Claude Code terminal focused. It posts on #281, per Mac,
+   how many of those rests had ten or more such minutes, which a focus rule
+   would keep as rests, and how many had none, which it would count as work.
+   The owner picks the rule from those two counts.
 
 Only one terminal window holds the focus at a time, so the log needs no
 session: sorted by `at`, with `out` before `in` at the same instant, the last
@@ -100,11 +105,10 @@ either uses the log or removes the writer and the file.
   exits 2 with `--at applies to rest only`.
 - `tests/cli/focus-cli.test.ts`, through the CLI only: `focus in` and
   `focus out` write `{"at":"2026-12-03T10:00:00.000Z","event":"in"}` and the
-  `out` line in the order called, and leave `rests.jsonl` absent; `focus up`,
-  `--at -x`, `--at 2026-02-30T10:00:00Z` and no `--at` exit 2 and leave no
-  file; `--at /private/example` exits 2 and stderr holds neither the value nor
-  a `/`; with `HOME` pointing at a file, `focus in` exits 1 with
-  `cannot write the focus log` and no path.
+  `out` line in the order called, and leave `rests.jsonl` absent; `focus up`
+  exits 2 and leaves no file; with `HOME` pointing at a file, `focus in` exits
+  1 with `cannot write the focus log` and no path. The `--at` checks are
+  `rest`'s, already pinned in `rests-cli.test.ts`; `focus` reuses them.
 - `claude plugin test plugin`, argv compared whole: a `state.set` of `focus`
   to `blurred` runs `["cogload", "focus", "out", "--at", new Date(now).toISOString()]`,
   `focused` the same with `in`, `unknown` runs nothing, a `state.set` of
