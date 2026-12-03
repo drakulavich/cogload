@@ -1353,6 +1353,117 @@ describe("every minute", () => {
   });
 });
 
+describe("decisions this hour", () => {
+  const DECIDED = (n: number) => `${n} decisions this hour. Batch the questions, or let one agent wait.`;
+  const FRI_3 = "2026-09-18T15:03:30.000Z";
+  const FRI_4 = "2026-09-18T15:04:30.000Z";
+  const SESSIONS_4 = "4 active sessions in 30 min, 2 with one action. Finish this one before the next.";
+  const decided = (toasts: string[]) => toasts.filter((text) => text.includes("decisions this hour"));
+  const setup = (on: On, runs: Run[], store: Record<string, unknown> = {}) => {
+    const toasts: string[] = [];
+    store.welcomed = true;
+    engine(on, runs, [], toasts, store);
+    return toasts;
+  };
+
+  for (const [name, decisions, prompts, expected] of [
+    ["12 with a fresh prompt", 12, true, [DECIDED(12)]],
+    ["11 with a fresh prompt", 11, true, []],
+    ["12 with no prompt", 12, false, []],
+  ] as const) {
+    test(`a reading of ${name}: ${expected.length} toasts in three minutes`, async ($, on) => {
+      const store: Record<string, unknown> = {};
+      const toasts = setup(on, [live(FRI_3, { decisions })], store);
+      await start($);
+      if (prompts) await typed($, "plan");
+      await clock.advance(3 * 60_000);
+      expect(decided(toasts)).toEqual([...expected]);
+      expect(typeof store.decisionsToastAt).toBe(expected.length === 0 ? "undefined" : "number");
+    });
+  }
+
+  // The prompt goes two seconds before the minute; the read after it is the toast's reading.
+  for (const [minutesAgo, expected] of [
+    [59, []],
+    [60, [DECIDED(12)]],
+  ] as const) {
+    test(`the last toast ${minutesAgo} minutes before the reading: ${expected.length} toasts`, async ($, on) => {
+      const toasts = setup(on, [live(FRI_3, { decisions: 12 })], { decisionsToastAt: Date.parse(FRI_3) + 60_000 - minutesAgo * 60_000 });
+      await start($);
+      await clock.advance(58_000);
+      await typed($, "plan");
+      await clock.advance(2_000);
+      expect(decided(toasts)).toEqual([...expected]);
+    });
+  }
+
+  test("a toast another session claims first is not shown here", async ($, on) => {
+    const toasts = setup(on, [live(FRI_3, { decisions: 12 })]);
+    await start($);
+    rivals.set("decisionsToastAt", () => NOW + 1_000);
+    await typed($, "plan");
+    await clock.advance(3 * 60_000);
+    expect(decided(toasts)).toEqual([]);
+  });
+
+  test("a reading of 12 six minutes old toasts nothing", async ($, on) => {
+    const toasts = setup(on, [live(FRI_3, { decisions: 12, asOf: "2026-09-18T14:57:30.000Z" })]);
+    await start($);
+    await typed($, "plan");
+    await clock.advance(3 * 60_000);
+    expect(decided(toasts)).toEqual([]);
+  });
+
+  test("a line without decisions still starts a due rest", async ($, on) => {
+    const toasts = setup(on, [live(CALM_DUE, { decisions: undefined })]);
+    await start($);
+    expect(toasts).toEqual([`Rest until ${hhmm(NOW + REST_MS)}. Streak 41m, Calm 14. Press Enter now to send when it ends.`]);
+  });
+
+  test("a line without decisions still shows the sessions warning", async ($, on) => {
+    const toasts = setup(on, [live(FRI_4, { decisions: undefined })]);
+    await start($);
+    await typed($, "plan");
+    await clock.advance(3 * 60_000);
+    expect(toasts).toEqual([SESSIONS_4]);
+  });
+
+  test("one prompt at four sessions and 12 decisions shows both toasts, decisions first", async ($, on) => {
+    const toasts = setup(on, [live(FRI_4, { decisions: 12 })]);
+    await start($);
+    await typed($, "plan");
+    await clock.advance(2_000);
+    expect(toasts).toEqual([DECIDED(12)]);
+    await clock.advance(2_100);
+    expect(toasts).toEqual([DECIDED(12), SESSIONS_4]);
+  });
+
+  test("a prompt at four sessions and 11 decisions, then a reading of 12 a minute later, toasts the decisions", async ($, on) => {
+    // 11 until the minute after the prompt, 12 from then on.
+    const rising: Live = Object.assign(() => edited(FRI_4, { decisions: clock.now() < Date.parse(FRI_4) + 60_000 ? 11 : 12 }), { from: FRI_4 });
+    const toasts = setup(on, [rising]);
+    await start($);
+    await typed($, "plan");
+    await clock.advance(2_000);
+    expect(toasts).toEqual([SESSIONS_4]);
+    await clock.advance(58_000);
+    expect(toasts).toEqual([SESSIONS_4, DECIDED(12)]);
+  });
+
+  test("an old session's reading without decisions, stored just before the minute, does not stop a reading of 12", async ($, on) => {
+    // The sessions latch is spent, so no read follows the prompt: the toast waits for the minute's reading.
+    const store: Record<string, unknown> = { overToastAt: Date.parse(FRI_3) - 10 * 60_000 };
+    const toasts = setup(on, [live(FRI_3, { decisions: 12 })], store);
+    await start($);
+    await typed($, "plan");
+    await clock.advance(50_000);
+    const { decisions: _, ...old } = JSON.parse(recorded(FRI_3));
+    store.statusReading = { ...old, asOf: iso(clock.now()) };
+    await clock.advance(10_000);
+    expect(decided(toasts)).toEqual([DECIDED(12)]);
+  });
+});
+
 describe("a stale reading", () => {
   const failing = (n: number) => Array.from({ length: n }, () => ({ exitCode: 1 }));
 
@@ -2173,7 +2284,8 @@ describe("active hours", () => {
       expect(await band($)).toBe(`● Calm · active hours need ${missing}`);
       expect(await typed($, "plan")).toEqual({ text: "plan" });
       await clock.advance(3000);
-      expect(toasts).toEqual([`Active hours need ${missing} too. Pick it in /config.`]);
+      // AFTER's line counts 15 decisions.
+      expect(toasts).toEqual([`Active hours need ${missing} too. Pick it in /config.`, "15 decisions this hour. Batch the questions, or let one agent wait."]);
     });
   }
 

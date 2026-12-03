@@ -38,6 +38,12 @@ cogload 0.19.0 or newer, with [Bun](https://bun.sh) on the machine.
   others had a single action. The prompt goes as usual. The toast comes back
   after 20 minutes at five or more sessions and after an hour at four. A prompt from your phone and cogload
   older than 0.19.0 give no warning.
+- **Decisions.** When a reading counts 12 or more decisions in the last sixty
+  minutes (interrupts, rejects, answered questions, plans and mode switches)
+  within three minutes of a prompt you type, a toast says
+  `12 decisions this hour. Batch the questions, or let one agent wait.`
+  It shows at most once an hour across all sessions. cogload older than
+  0.22.0 gives no such toast.
 - **Active hours.** Off until you pick a start and an end in `/config`, in
   half hours; the end may be earlier than the start for hours across midnight.
   Outside them, the first prompt you type shows
@@ -76,7 +82,7 @@ cogload 0.19.0 or newer, with [Bun](https://bun.sh) on the machine.
 - Its store, a JSON file under Claude Code's configuration directory, keeps
   when the current rest ends, which streak's rest was taken, when the last
   Fried rest began, the start of each rest for seven days, when four
-  sessions were last active, when the off-hours toast last showed, the latest reading, which break idea comes next, which one-time notices it has shown, and the time and
+  sessions were last active, when the decisions toast and the off-hours toast last showed, the latest reading, which break idea comes next, which one-time notices it has shown, and the time and
   reason of each skip this calendar week. The skip reason is the only text it
   writes to disk.
 
@@ -90,7 +96,7 @@ cogload 0.19.0 or newer, with [Bun](https://bun.sh) on the machine.
   `ui.render` draws the band above the prompt; `command.run` answers only
   `/cogload`; `prompt.submit` sees the prompts you type or send from your
   phone, to hold them during a rest, note when you sent one for the
-  active-sessions warning, find a `skip:` line and add the notes
+  active-sessions and decisions warnings, find a `skip:` line and add the notes
   below. Prompts from other plugins, notifications or scheduled tasks pass
   untouched.
 - **What leaves it.** Nothing goes over the network. The only text it adds to

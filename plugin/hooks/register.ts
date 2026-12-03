@@ -10,6 +10,7 @@ const held = atom({ plugin: "cognitive-load", key: "held" } as const, [] as stri
 const queued = atom({ plugin: "cognitive-load", key: "queued" } as const, false);
 const refusalShown = atom({ plugin: "cognitive-load", key: "refusalShown" } as const, false);
 const pending = atom({ plugin: "cognitive-load", key: "pending" } as const, 0);
+const promptAt = atom({ plugin: "cognitive-load", key: "promptAt" } as const, 0);
 
 const LEVELS = ["Calm", "Warming", "Heating", "Fried"] as const;
 const COLOR: Record<Level, string> = { Calm: "success", Warming: "warning", Heating: "#ff8700", Fried: "red" };
@@ -23,6 +24,7 @@ const PENDING_MS = 3 * 60_000;
 const READ_AFTER_MS = 2_000;
 const SKIP = /^(?:skip|override):(.*)$/i;
 const SKIPS_PER_WEEK = 5;
+const DECISIONS_MIN = 12;
 const PHRASES = [
   "Stand up and stretch.",
   "Water, then a window.",
@@ -40,6 +42,7 @@ const BACK = 'Your prompt is back in the box: to send it, add "skip: <reason>" a
 const QUEUED = "It stays in the box, and goes as it reads then.";
 const WARNING = (n: number, single: number) =>
   `${n} active sessions in 30 min${single === 0 ? "" : `, ${single} with one action`}. Finish this one before the next.`;
+const DECIDED = (n: number) => `${n} decisions this hour. Batch the questions, or let one agent wait.`;
 const WELCOME = "Keep your head cold. The dot above the prompt shows how hot this hour runs.";
 const MISSING = "cogload is not on Claude Code's PATH: bun add -g @drakulavich/cogload";
 const NO_READING = "cogload gave no reading.";
@@ -106,6 +109,7 @@ const decodeStatus = (stdout: string, nowMs: number): Status | null => {
         restMin: o.restMin as number,
         activeSessions: isInt(o.activeSessions, 0, Number.MAX_SAFE_INTEGER) ? o.activeSessions : null,
         singleActionSessions: isInt(o.singleActionSessions, 0, Number.MAX_SAFE_INTEGER) ? o.singleActionSessions : null,
+        decisions: isInt(o.decisions, 0, Number.MAX_SAFE_INTEGER) ? o.decisions : null,
       }
     : null;
 };
@@ -225,6 +229,16 @@ const warnIfOver = async ($: EngineInterface, s: Status) => {
   await toast($, WARNING(over.active, over.single));
 };
 
+const warnIfDecided = async ($: EngineInterface, s: Status) => {
+  const now = await $.clock.now();
+  if (s.decisions === null || s.decisions < DECISIONS_MIN || now - Date.parse(s.asOf) > STALE_MS) return;
+  if (now - (await read($, promptAt)) > PENDING_MS) return;
+  const toastAt = await $.store.get("decisionsToastAt", { isVersioned: true });
+  if (typeof toastAt.value === "number" && now - toastAt.value < HOUR_MS) return;
+  if (!(await $.store.set("decisionsToastAt", now, { ifVersion: toastAt.version })).isSet) return;
+  await toast($, DECIDED(s.decisions));
+};
+
 // A streak that outlived its rest (#269) is due again a full streak after that rest ended.
 const isSpent = async ($: EngineInterface, s: Status): Promise<boolean> => {
   if (s.restAt === null || (await $.store.get("spent")) !== s.restAt) return false;
@@ -308,6 +322,7 @@ const logRest = ($: EngineInterface, event: "start" | "lift", at: number) => run
 const take = async ($: EngineInterface, s: Status) => {
   await startRestIfDue($, s);
   await update($, status, () => s);
+  await warnIfDecided($, s);
   await warnIfOver($, s);
 };
 
@@ -335,7 +350,7 @@ const runStatus = async ($: EngineInterface): Promise<Status | null> => {
 const refresh = async ($: EngineInterface) => {
   const decoded = await runStatus($);
   if (decoded === null) return false;
-  await $.store.set("statusReading", decoded);
+  await $.store.set("liveReading", decoded);
   await take($, decoded);
   return true;
 };
@@ -343,12 +358,15 @@ const refresh = async ($: EngineInterface) => {
 // This reading is not stored: the next minute would take it as fresh and start a due rest a minute late.
 const readAfterPrompt = async ($: EngineInterface) => {
   const s = await runStatus($);
-  if (s !== null) await warnIfOver($, s);
+  if (s === null) return;
+  await warnIfDecided($, s);
+  await warnIfOver($, s);
 };
 
 const markPrompt = async ($: EngineInterface) => {
   const now = await $.clock.now();
   await update($, pending, () => now);
+  await update($, promptAt, () => now);
   if (isArmed(await $.store.get("overToastAt"), 5, now)) $.clock.after(READ_AFTER_MS, () => void readAfterPrompt($).catch(() => {}));
 };
 
@@ -378,11 +396,11 @@ const sendQueued = async ($: EngineInterface) => {
 };
 
 const tick = async ($: EngineInterface) => {
-  const reading = (await $.store.get("statusReading")) as Status | undefined;
+  const reading = (await $.store.get("liveReading")) as Status | undefined;
   const age = reading === undefined ? Number.POSITIVE_INFINITY : (await $.clock.now()) - Date.parse(reading.asOf);
   if (reading !== undefined && age < REFRESH_MS) return take($, reading);
   if ((await refresh($)) || age < STALE_MS) return;
-  await $.store.delete("statusReading");
+  await $.store.delete("liveReading");
   await update($, status, () => null);
 };
 
