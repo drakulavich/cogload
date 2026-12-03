@@ -27,7 +27,7 @@ After this change:
 2. The counters live in a new store key `offHoursPrompts`: an array of
    `{ week, typed, remote }`, where `week` is the local Monday 00:00 in ms
    (`weekStart`). A prompt from a week the array does not hold yet appends a
-   new entry. Entries older than eight weeks are dropped on each write. Every
+   new entry. Nothing is dropped: an entry a week is about 2.3 KB a year. Every
    session shares the key, so a write lands only through `ifVersion` and reads
    the array again when another session wrote first, as `append` already does.
 3. `/cogload` adds a line after the week line when active hours are set and
@@ -61,7 +61,7 @@ its own prompts.
 | Option | Per write | Kept, at the work Mac's volume |
 |---|---|---|
 | One `{ at, origin }` per prompt, 28 days | about 30 bytes each | about 660 entries, 20 KB rewritten on each prompt after hours |
-| **One `{ week, typed, remote }` per week, 8 weeks** | about 45 bytes each | 8 entries, under 400 bytes |
+| **One `{ week, typed, remote }` per week, kept** | about 45 bytes each | one entry a week, about 2.3 KB a year |
 
 The weekly counters answer both issues, because the decision needs weekly
 counts and not the minute of each prompt. They keep no text and no prompt
@@ -81,8 +81,7 @@ and decides in #285 whether a hold after hours is worth its own spec, and in
     `typed` 1, and one at 10:00 changes nothing;
   - a `bridge` prompt at 20:00 makes `remote` 1 and leaves `typed` at 0;
   - a prompt held by a rest at 20:00 and a `skip:` prompt at 20:01 count 2;
-  - a prompt in a new week appends an entry, and an entry nine weeks old is
-    dropped on that write;
+  - a prompt in a new week appends an entry and keeps last week's;
   - another session's write between this session's read and write still leaves
     both prompts counted;
   - without active hours, a prompt at 20:00 writes no `offHoursPrompts`;
