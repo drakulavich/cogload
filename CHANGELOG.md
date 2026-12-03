@@ -5,6 +5,24 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-03
+
+### Added
+- `cogload trend` shows the rests taken and skipped in each week, from a log
+  the plugin now writes through `cogload rest`. Plugin 0.18.0. (#255, #312)
+- The plugin warns when 12 or more decisions land in an hour; `cogload status`
+  prints `decisions`. Plugin 0.18.0. (#277, #314)
+- A rest's start and the end of active hours also raise a system
+  notification. Plugin 0.18.0. (#280, #310)
+
+### Fixed
+- Two sessions no longer lose each other's skips, rests or queued sends, and
+  no longer both show the same toast. Plugin 0.18.0. (#295)
+- In the week the clocks go back, the week line no longer loses a rest or a
+  queued send from Monday's first hour. Plugin 0.18.0. (#261, #297)
+- Usage errors no longer repeat a file name typed in place of a date, a number
+  or a command. (#313, #315)
+
 ## [0.21.2] - 2026-12-02
 
 ### Fixed
