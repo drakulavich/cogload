@@ -5,6 +5,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.22.1] - 2026-12-03
+
+### Changed
+- Active hours take any `HH:MM` time, not only half hours, and `/config` no
+  longer lists every value. A value that is not `HH:MM` gets a toast saying
+  which bound to fix. Plugin 0.18.1. (#317)
+
 ## [0.22.0] - 2026-12-03
 
 ### Added
