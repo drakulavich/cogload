@@ -83,7 +83,7 @@ sequenceDiagram
   own clock, not on the person's switches, so such misreads go both ways and
   do not lean the counts toward one rule. Edges with times would be exact,
   but three review rounds showed their per-session lifecycle to be the larger
-  risk; the owner decides from counts in the hundreds, not from one rest.
+  risk; the owner decides from counts over many rests (75 and 372 in the last 30 days), not from one.
 - **A session started before the update** writes nothing. Restarting the
   sessions ends it, as for the rests log.
 - **cogload is older than the plugin.** `focus` is an unknown command, exits
