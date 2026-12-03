@@ -60,6 +60,7 @@ const OFF_HOURS = (end: string) => `Active hours ended at ${end}. Time to stop f
 const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 
 type Override = { at: number; reason: string };
+type OffWeek = { week: number; typed: number; remote: number };
 type Part = "parallel" | "pace" | "supervision" | "reading" | "streak" | "late";
 type Live = {
   sessions: number;
@@ -283,6 +284,31 @@ const warnIfOffHours = async ($: EngineInterface, hours: Hours) => {
   await alert($, OFF_HOURS(hours.end));
 };
 
+const countOf = (value: unknown, week: number): OffWeek | null =>
+  typeof value === "object" && value !== null && (value as OffWeek).week === week ? (value as OffWeek) : null;
+
+// Sessions share the key: the write lands only while the count is as read, else it reads again.
+const countOffHours = async ($: EngineInterface, hours: Hours, isRemote: boolean) => {
+  const now = await $.clock.now();
+  if (offSince(hours, now) === null) return;
+  const week = weekStart(now);
+  for (;;) {
+    const { value, version } = await $.store.get("offHoursPrompts", { isVersioned: true });
+    // A prompt from last week that lost the race to this week's first write is dropped.
+    if (typeof value === "object" && value !== null && (value as OffWeek).week > week) return;
+    const old = countOf(value, week) ?? { week, typed: 0, remote: 0 };
+    const counted = isRemote ? { ...old, remote: old.remote + 1 } : { ...old, typed: old.typed + 1 };
+    if ((await $.store.set("offHoursPrompts", counted, { ifVersion: version })).isSet) return;
+  }
+};
+
+const offHoursLine = async ($: EngineInterface, now: number): Promise<string | null> => {
+  const w = countOf(await $.store.get("offHoursPrompts"), weekStart(now));
+  if (w === null || w.typed + w.remote === 0) return null;
+  const remote = w.remote === 0 ? "" : `, ${w.remote} of them through Remote Control`;
+  return `After hours this week: ${plural(w.typed + w.remote, "prompt")}${remote}.`;
+};
+
 const toastOnce = async ($: EngineInterface, key: string, text: string) => {
   if ((await $.store.set(key, true, { ifVersion: 0 })).isSet) await toast($, text);
 };
@@ -467,8 +493,9 @@ export const register: Register = (on, options) => {
     const score = live?.score;
     if (score && !Array.isArray(score.capped)) return { text: OLDER };
     const hour = live && score ? hourLine(live, score) : "Nothing scored this hour.";
-    const week = await weekLine($, await $.clock.now());
-    return { text: [hour, ...(week === null ? [] : [week])].join("\n") };
+    const now = await $.clock.now();
+    const lines = [hour, await weekLine($, now), hours === null ? null : await offHoursLine($, now)];
+    return { text: lines.filter((l) => l !== null).join("\n") };
   });
 
   on("config.set", async ($, e, next) => {
@@ -482,6 +509,8 @@ export const register: Register = (on, options) => {
   on("prompt.submit", async ($, e, next) => {
     if (!HELD.includes(e.origin.kind)) return next(e);
     if (e.origin.kind === "composer") await warnIfOffHours($, hours);
+    // Not awaited: a slow or stuck store write never holds up the prompt.
+    countOffHours($, hours, e.origin.kind === "bridge").catch(() => {});
     const now = await $.clock.now();
     const until = await restUntil($, now);
     const pass = async (prompt: typeof e) => {

@@ -76,6 +76,8 @@ let refusals: (string | Error)[] = [];
 let turns = 0;
 // Another session's write, landed once just before the plugin's next write of that key.
 let rivals = new Map<string, (value: unknown) => unknown>();
+// Keys whose next writes never resolve, as a store stuck on a full disk.
+let stuck = new Set<string>();
 
 // The engine beneath the plugin: each queued answer is one `cogload status` run, or one `cogload today --json` from todayRuns; binRuns answers BIN.
 const engine = (
@@ -104,6 +106,7 @@ const engine = (
   refusals = [];
   turns = 0;
   rivals = new Map();
+  stuck = new Set();
   // A key the test put in the store stands at version 1; each write takes a version no key has held.
   const versions: Record<string, number> = {};
   let written = 1;
@@ -114,6 +117,7 @@ const engine = (
   };
   on("store.get", (_$, e) => (e.isVersioned ? { value: store[e.key], version: version(e.key) } : { value: store[e.key] }));
   on("store.set", (_$, e) => {
+    if (stuck.has(e.key)) return new Promise<never>(() => {});
     const rival = rivals.get(e.key);
     rivals.delete(e.key);
     if (rival !== undefined) write(e.key, rival(store[e.key]));
@@ -2333,6 +2337,110 @@ describe("active hours", () => {
       });
       await clock.advance(3000);
       expect(toasts.filter((text) => text.startsWith("Active hours"))).toEqual(toast === null ? [] : [toast]);
+    });
+  }
+
+  const weekOf = (at: number) => {
+    const d = new Date(at);
+    d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+    return d.getTime();
+  };
+
+  test("a typed prompt at 20:00 and 07:30 counts, one at 10:00 does not", HOURS, async ($, on) => {
+    const { store } = await setup($, on, 20);
+    await typed($, "plan");
+    const week = weekOf(clock.now());
+    await clock.set(clock.now() + 11.5 * 60 * 60_000);
+    await typed($, "plan");
+    await clock.set(clock.now() + 2.5 * 60 * 60_000);
+    await typed($, "plan");
+    // 07:30 is the next morning, a new week when today is Sunday.
+    expect(store.offHoursPrompts).toEqual({ week: weekOf(clock.now()), typed: weekOf(clock.now()) === week ? 2 : 1, remote: 0 });
+  });
+
+  test("with 22:00-06:00, a prompt at 15:00 counts and one at 23:00 does not", { options: { activeFrom: "22:00", activeUntil: "06:00" } }, async ($, on) => {
+    const { store } = await setup($, on, 15);
+    const week = weekOf(clock.now());
+    await typed($, "plan");
+    await clock.set(clock.now() + 8 * 60 * 60_000);
+    await typed($, "plan");
+    expect(store.offHoursPrompts).toEqual({ week, typed: 1, remote: 0 });
+  });
+
+  test("a phone prompt at 20:00 counts as remote", HOURS, async ($, on) => {
+    const { store } = await setup($, on, 20);
+    await typed($, "plan", "bridge");
+    expect(store.offHoursPrompts).toEqual({ week: weekOf(clock.now()), typed: 0, remote: 1 });
+  });
+
+  test("a prompt held by a rest and the skip that lifts it count 2", HOURS, async ($, on) => {
+    const { store } = await setup($, on, 20);
+    store.restUntil = clock.now() + 10 * 60_000;
+    const week = weekOf(clock.now());
+    expect(await typed($, "plan")).toHaveProperty("drop");
+    await clock.set(clock.now() + 60_000);
+    await typed($, "skip: prod is down, fixing it");
+    expect(store.offHoursPrompts).toEqual({ week, typed: 2, remote: 0 });
+  });
+
+  test("a prompt in a new week starts the count over", HOURS, async ($, on) => {
+    const { store } = await setup($, on, 20);
+    const week = weekOf(clock.now());
+    store.offHoursPrompts = { week: week - 7 * DAY_MS, typed: 4, remote: 1 };
+    await typed($, "plan");
+    expect(store.offHoursPrompts).toEqual({ week, typed: 1, remote: 0 });
+  });
+
+  test("another session's count landing first is kept", HOURS, async ($, on) => {
+    const { store } = await setup($, on, 20);
+    const week = weekOf(clock.now());
+    rivals.set("offHoursPrompts", () => ({ week, typed: 0, remote: 1 }));
+    await typed($, "plan");
+    expect(store.offHoursPrompts).toEqual({ week, typed: 1, remote: 1 });
+  });
+
+  test("a late count from last week keeps the next week's count another session wrote first", HOURS, async ($, on) => {
+    const { store } = await setup($, on, 20);
+    const next = { week: weekOf(clock.now()) + 7 * DAY_MS, typed: 3, remote: 0 };
+    rivals.set("offHoursPrompts", () => next);
+    await typed($, "plan");
+    expect(store.offHoursPrompts).toEqual(next);
+  });
+
+  test("a count whose write never finishes still lets the prompt go", HOURS, async ($, on) => {
+    await setup($, on, 20);
+    stuck.add("offHoursPrompts");
+    expect(await typed($, "plan", "bridge")).toEqual({ text: "plan" });
+  });
+
+  test("without active hours, a prompt at 20:00 counts nothing", async ($, on) => {
+    const { store } = await setup($, on, 20);
+    await typed($, "plan");
+    expect(store.offHoursPrompts).toBeUndefined();
+  });
+
+  for (const [typedN, remote, line] of [
+    [58, 3, "After hours this week: 61 prompts, 3 of them through Remote Control."],
+    [1, 0, "After hours this week: 1 prompt."],
+  ] as const) {
+    test(`/cogload with ${typedN} typed and ${remote} remote, and no rest this week`, HOURS, async ($, on) => {
+      const { store } = await setup($, on, 20);
+      store.offHoursPrompts = { week: weekOf(clock.now()), typed: typedN, remote };
+      todayRuns = [{ stdout: "{}" }];
+      expect(await cogload($)).toBe(`Nothing scored this hour.\n${line}`);
+    });
+  }
+
+  for (const [name, options, weeksAgo] of [
+    ["once active hours are off", {}, 0],
+    ["without an entry for this week", HOURS, 1],
+  ] as const) {
+    test(`/cogload has no after-hours line ${name}`, options, async ($, on) => {
+      const { store } = await setup($, on, 20);
+      store.offHoursPrompts = { week: weekOf(clock.now()) - weeksAgo * 7 * DAY_MS, typed: 5, remote: 0 };
+      todayRuns = [{ stdout: "{}" }];
+      expect(await cogload($)).toBe("Nothing scored this hour.");
     });
   }
 
