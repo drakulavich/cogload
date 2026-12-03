@@ -294,6 +294,8 @@ const countOffHours = async ($: EngineInterface, hours: Hours, isRemote: boolean
   const week = weekStart(now);
   for (;;) {
     const { value, version } = await $.store.get("offHoursPrompts", { isVersioned: true });
+    // A prompt from last week that lost the race to this week's first write is dropped.
+    if (typeof value === "object" && value !== null && (value as OffWeek).week > week) return;
     const old = countOf(value, week) ?? { week, typed: 0, remote: 0 };
     const counted = isRemote ? { ...old, remote: old.remote + 1 } : { ...old, typed: old.typed + 1 };
     if ((await $.store.set("offHoursPrompts", counted, { ifVersion: version })).isSet) return;

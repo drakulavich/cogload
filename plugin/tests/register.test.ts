@@ -2400,6 +2400,14 @@ describe("active hours", () => {
     expect(store.offHoursPrompts).toEqual({ week, typed: 1, remote: 1 });
   });
 
+  test("a late count from last week keeps the next week's count another session wrote first", HOURS, async ($, on) => {
+    const { store } = await setup($, on, 20);
+    const next = { week: weekOf(clock.now()) + 7 * DAY_MS, typed: 3, remote: 0 };
+    rivals.set("offHoursPrompts", () => next);
+    await typed($, "plan");
+    expect(store.offHoursPrompts).toEqual(next);
+  });
+
   test("a count whose write never finishes still lets the prompt go", HOURS, async ($, on) => {
     await setup($, on, 20);
     stuck.add("offHoursPrompts");
