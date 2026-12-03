@@ -243,6 +243,6 @@ function restArgs(a: Args, words: string[], at: string | null, given: Set<string
   if ([...given].some((f) => f !== "--at")) throw new UsageError("rest takes only --at");
   if (at === null) throw new UsageError("rest needs --at <instant>");
   const ms = instantOf(at);
-  if (ms === null) throw new UsageError(`--at must be an instant like 2026-09-15T10:00:00Z${got(at)}`);
+  if (ms === null) throw new UsageError(`--at must be an instant like 2026-09-15T10:00:00Z`);
   return { ...a, command: "rest", rest: { event, at: ms } };
 }

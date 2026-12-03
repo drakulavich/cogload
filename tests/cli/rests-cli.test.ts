@@ -85,13 +85,15 @@ describe("cogload rest", () => {
     });
   }
 
-  test("an --at that is a path is not echoed", async () => {
-    const home = await tempDir();
-    const r = await cli(home, ["rest", "start", "--at", "/private/example"]);
-    expect(r.code).toBe(2);
-    expect(r.err).toContain("--at must be");
-    expect(r.err).not.toContain("/");
-  });
+  for (const path of ["/private/example", "secret.txt"]) {
+    test(`an --at of ${path} is not echoed`, async () => {
+      const home = await tempDir();
+      const r = await cli(home, ["rest", "start", "--at", path]);
+      expect(r.code).toBe(2);
+      expect(r.err).toContain("--at must be");
+      expect(r.err).not.toContain(path);
+    });
+  }
 
   test("an unwritable log exits 1 and names no path", async () => {
     const home = await tempDir();
