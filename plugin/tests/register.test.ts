@@ -1351,6 +1351,15 @@ describe("every minute", () => {
     await clock.advance(60_000);
     expect(runCount).toBe(2);
   });
+
+  test("a second session.start keeps one minute timer", async ($, on) => {
+    engine(on, ["not found", "not found", "not found"]);
+    await start($);
+    await start($);
+    expect(runCount).toBe(2);
+    await clock.advance(60_000);
+    expect(runCount).toBe(3);
+  });
 });
 
 describe("decisions this hour", () => {
