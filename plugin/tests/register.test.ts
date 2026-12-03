@@ -76,6 +76,8 @@ let refusals: (string | Error)[] = [];
 let turns = 0;
 // Another session's write, landed once just before the plugin's next write of that key.
 let rivals = new Map<string, (value: unknown) => unknown>();
+// Keys whose next writes never resolve, as a store stuck on a full disk.
+let stuck = new Set<string>();
 
 // The engine beneath the plugin: each queued answer is one `cogload status` run, or one `cogload today --json` from todayRuns; binRuns answers BIN.
 const engine = (
@@ -104,6 +106,7 @@ const engine = (
   refusals = [];
   turns = 0;
   rivals = new Map();
+  stuck = new Set();
   // A key the test put in the store stands at version 1; each write takes a version no key has held.
   const versions: Record<string, number> = {};
   let written = 1;
@@ -114,6 +117,7 @@ const engine = (
   };
   on("store.get", (_$, e) => (e.isVersioned ? { value: store[e.key], version: version(e.key) } : { value: store[e.key] }));
   on("store.set", (_$, e) => {
+    if (stuck.has(e.key)) return new Promise<never>(() => {});
     const rival = rivals.get(e.key);
     rivals.delete(e.key);
     if (rival !== undefined) write(e.key, rival(store[e.key]));
@@ -2398,6 +2402,12 @@ describe("active hours", () => {
     rivals.set("offHoursPrompts", () => [{ week, typed: 0, remote: 1 }]);
     await typed($, "plan");
     expect(store.offHoursPrompts).toEqual([{ week, typed: 1, remote: 1 }]);
+  });
+
+  test("a count whose write never finishes still lets the prompt go", HOURS, async ($, on) => {
+    await setup($, on, 20);
+    stuck.add("offHoursPrompts");
+    expect(await typed($, "plan", "bridge")).toEqual({ text: "plan" });
   });
 
   test("without active hours, a prompt at 20:00 counts nothing", async ($, on) => {

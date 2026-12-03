@@ -507,7 +507,8 @@ export const register: Register = (on, options) => {
   on("prompt.submit", async ($, e, next) => {
     if (!HELD.includes(e.origin.kind)) return next(e);
     if (e.origin.kind === "composer") await warnIfOffHours($, hours);
-    await countOffHours($, hours, e.origin.kind === "bridge");
+    // Not awaited: a slow or stuck store write never holds up the prompt.
+    countOffHours($, hours, e.origin.kind === "bridge").catch(() => {});
     const now = await $.clock.now();
     const until = await restUntil($, now);
     const pass = async (prompt: typeof e) => {
