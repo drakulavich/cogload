@@ -1,4 +1,4 @@
-// The only module that touches the rests log.
+// The only module that touches the rests and focus logs.
 import { chmod, mkdir, open, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { RestEvent } from "./rests.ts";
