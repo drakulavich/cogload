@@ -23,7 +23,7 @@ bunx @drakulavich/cogload@latest card
 No Bun yet: `curl -fsSL https://bun.sh/install | bash` first. macOS draws the card with WebKit; elsewhere it needs an installed Chromium browser.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/drakulavich/cogload/main/assets/plugin.webp" alt="The cognitive-load plugin in Claude Code: a rest holds a prompt, a skip lifts it, /cogload names what drives the hour" width="800">
+  <img src="https://raw.githubusercontent.com/drakulavich/cogload/main/assets/plugin.webp" alt="The cognitive-load plugin in Claude Code: a rest starts and queues a prompt typed after the active hours, a skip lifts it, toasts count the hour's decisions and active sessions, the band shows 6 sessions and the off hours, and /cogload names what drives the hour" width="800">
 </p>
 
 ## Install
