@@ -2355,9 +2355,8 @@ describe("active hours", () => {
     await typed($, "plan");
     await clock.set(clock.now() + 2.5 * 60 * 60_000);
     await typed($, "plan");
-    const entries = store.offHoursPrompts as { week: number; typed: number }[];
-    expect(entries.reduce((n, e) => n + e.typed, 0)).toBe(2);
-    expect(entries[0]).toEqual({ week, typed: entries.length === 1 ? 2 : 1, remote: 0 });
+    // 07:30 is the next morning, a new week when today is Sunday.
+    expect(store.offHoursPrompts).toEqual({ week: weekOf(clock.now()), typed: weekOf(clock.now()) === week ? 2 : 1, remote: 0 });
   });
 
   test("with 22:00-06:00, a prompt at 15:00 counts and one at 23:00 does not", { options: { activeFrom: "22:00", activeUntil: "06:00" } }, async ($, on) => {
@@ -2366,13 +2365,13 @@ describe("active hours", () => {
     await typed($, "plan");
     await clock.set(clock.now() + 8 * 60 * 60_000);
     await typed($, "plan");
-    expect(store.offHoursPrompts).toEqual([{ week, typed: 1, remote: 0 }]);
+    expect(store.offHoursPrompts).toEqual({ week, typed: 1, remote: 0 });
   });
 
   test("a phone prompt at 20:00 counts as remote", HOURS, async ($, on) => {
     const { store } = await setup($, on, 20);
     await typed($, "plan", "bridge");
-    expect(store.offHoursPrompts).toEqual([{ week: weekOf(clock.now()), typed: 0, remote: 1 }]);
+    expect(store.offHoursPrompts).toEqual({ week: weekOf(clock.now()), typed: 0, remote: 1 });
   });
 
   test("a prompt held by a rest and the skip that lifts it count 2", HOURS, async ($, on) => {
@@ -2382,26 +2381,23 @@ describe("active hours", () => {
     expect(await typed($, "plan")).toHaveProperty("drop");
     await clock.set(clock.now() + 60_000);
     await typed($, "skip: prod is down, fixing it");
-    expect(store.offHoursPrompts).toEqual([{ week, typed: 2, remote: 0 }]);
+    expect(store.offHoursPrompts).toEqual({ week, typed: 2, remote: 0 });
   });
 
-  test("a prompt in a new week adds an entry and keeps last week's", HOURS, async ($, on) => {
+  test("a prompt in a new week starts the count over", HOURS, async ($, on) => {
     const { store } = await setup($, on, 20);
     const week = weekOf(clock.now());
-    store.offHoursPrompts = [{ week: week - 7 * DAY_MS, typed: 4, remote: 1 }];
+    store.offHoursPrompts = { week: week - 7 * DAY_MS, typed: 4, remote: 1 };
     await typed($, "plan");
-    expect(store.offHoursPrompts).toEqual([
-      { week: week - 7 * DAY_MS, typed: 4, remote: 1 },
-      { week, typed: 1, remote: 0 },
-    ]);
+    expect(store.offHoursPrompts).toEqual({ week, typed: 1, remote: 0 });
   });
 
   test("another session's count landing first is kept", HOURS, async ($, on) => {
     const { store } = await setup($, on, 20);
     const week = weekOf(clock.now());
-    rivals.set("offHoursPrompts", () => [{ week, typed: 0, remote: 1 }]);
+    rivals.set("offHoursPrompts", () => ({ week, typed: 0, remote: 1 }));
     await typed($, "plan");
-    expect(store.offHoursPrompts).toEqual([{ week, typed: 1, remote: 1 }]);
+    expect(store.offHoursPrompts).toEqual({ week, typed: 1, remote: 1 });
   });
 
   test("a count whose write never finishes still lets the prompt go", HOURS, async ($, on) => {
@@ -2422,7 +2418,7 @@ describe("active hours", () => {
   ] as const) {
     test(`/cogload with ${typedN} typed and ${remote} remote, and no rest this week`, HOURS, async ($, on) => {
       const { store } = await setup($, on, 20);
-      store.offHoursPrompts = [{ week: weekOf(clock.now()), typed: typedN, remote }];
+      store.offHoursPrompts = { week: weekOf(clock.now()), typed: typedN, remote };
       todayRuns = [{ stdout: "{}" }];
       expect(await cogload($)).toBe(`Nothing scored this hour.\n${line}`);
     });
@@ -2434,7 +2430,7 @@ describe("active hours", () => {
   ] as const) {
     test(`/cogload has no after-hours line ${name}`, options, async ($, on) => {
       const { store } = await setup($, on, 20);
-      store.offHoursPrompts = [{ week: weekOf(clock.now()) - weeksAgo * 7 * DAY_MS, typed: 5, remote: 0 }];
+      store.offHoursPrompts = { week: weekOf(clock.now()) - weeksAgo * 7 * DAY_MS, typed: 5, remote: 0 };
       todayRuns = [{ stdout: "{}" }];
       expect(await cogload($)).toBe("Nothing scored this hour.");
     });

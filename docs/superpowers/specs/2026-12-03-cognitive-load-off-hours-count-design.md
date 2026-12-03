@@ -26,12 +26,12 @@ After this change:
    origins (answers, slash commands, other plugins) count nothing. Outside
    means what it means for the toast: `offSince` is not null, so before the
    start and after the end, and across midnight for hours like 22:00 to 06:00.
-2. The counters live in a new store key `offHoursPrompts`: an array of
-   `{ week, typed, remote }`, where `week` is the local Monday 00:00 in ms
-   (`weekStart`). A prompt from a week the array does not hold yet appends a
-   new entry. Nothing is dropped: a year of entries is about 2.3 KB. Every
+2. The counters live in a new store key `offHoursPrompts`: one
+   `{ week, typed, remote }` for this week, where `week` is the local Monday
+   00:00 in ms (`weekStart`). A prompt in a later week replaces it with a new
+   count, so past weeks are seen only in `/cogload` while they last. Every
    session shares the key, so a write lands only through `ifVersion` and reads
-   the array again when another session wrote first, as `append` already does.
+   the count again when another session wrote first, as `append` already does.
 3. `/cogload` adds a line after the week line when active hours are set and
    this week's entry has a prompt in it, also when there is no week line (a
    week with no rest, skip or queued send). The count is `typed + remote`:
@@ -64,16 +64,18 @@ its own prompts.
 | Option | Per write | Kept, at the work Mac's volume |
 |---|---|---|
 | One `{ at, origin }` per prompt, 28 days | about 30 bytes each | about 660 entries, 20 KB rewritten on each prompt after hours |
-| **One `{ week, typed, remote }` per week, kept** | about 45 bytes each | one entry a week, about 2.3 KB a year |
+| One `{ week, typed, remote }` per week, kept | about 45 bytes each | one entry a week, about 2.3 KB a year |
+| **One `{ week, typed, remote }` for this week** | about 45 bytes | one entry, 45 bytes |
 
 The weekly counters answer both issues, because the decision needs weekly
-counts and not the minute of each prompt. They keep no text and no prompt
+counts and not the minute of each prompt. The owner reads `/cogload` each
+week, so the store keeps only this week's. They keep no text and no prompt
 length: only two integers a week. The reference's privacy paragraph lists the
 new key.
 
 ## What decides the next step
 
-After four weeks of counts, the owner reads `/cogload` each week (or the store)
+After four weeks of counts, the owner reads `/cogload` each week
 and decides in #285 whether a hold after hours is worth its own spec, and in
 #279 whether Remote Control prompts need anything beyond the count.
 
@@ -86,7 +88,7 @@ and decides in #285 whether a hold after hours is worth its own spec, and in
     not;
   - a `bridge` prompt at 20:00 makes `remote` 1 and leaves `typed` at 0;
   - a prompt held by a rest at 20:00 and a `skip:` prompt at 20:01 count 2;
-  - a prompt in a new week appends an entry and keeps last week's;
+  - a prompt in a new week replaces last week's count with its own;
   - another session's write between this session's read and write still leaves
     both prompts counted;
   - without active hours, a prompt at 20:00 writes no `offHoursPrompts`;
@@ -96,6 +98,5 @@ and decides in #285 whether a hold after hours is worth its own spec, and in
     no rest, skip or queued send this week still prints the line, and with no
     entry for this week prints no such line.
 - `docs/reference.md` names `offHoursPrompts` in the plugin's store list, and
-  `PRIVACY.md` says this key is kept, unlike the entries it drops after seven
-  days.
+  `PRIVACY.md` says what it holds and when it starts over.
 - `bun run check` passes, and so does `claude plugin test plugin`.

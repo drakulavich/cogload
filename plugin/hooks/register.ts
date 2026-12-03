@@ -284,25 +284,25 @@ const warnIfOffHours = async ($: EngineInterface, hours: Hours) => {
   await alert($, OFF_HOURS(hours.end));
 };
 
-// Sessions share the key: the write lands only while the list is as read, else it reads again.
+const countOf = (value: unknown, week: number): OffWeek | null =>
+  typeof value === "object" && value !== null && (value as OffWeek).week === week ? (value as OffWeek) : null;
+
+// Sessions share the key: the write lands only while the count is as read, else it reads again.
 const countOffHours = async ($: EngineInterface, hours: Hours, isRemote: boolean) => {
   const now = await $.clock.now();
   if (offSince(hours, now) === null) return;
   const week = weekStart(now);
   for (;;) {
     const { value, version } = await $.store.get("offHoursPrompts", { isVersioned: true });
-    const list = Array.isArray(value) ? (value as OffWeek[]) : [];
-    const old = list.find((w) => w.week === week) ?? { week, typed: 0, remote: 0 };
+    const old = countOf(value, week) ?? { week, typed: 0, remote: 0 };
     const counted = isRemote ? { ...old, remote: old.remote + 1 } : { ...old, typed: old.typed + 1 };
-    const next = list.some((w) => w.week === week) ? list.map((w) => (w.week === week ? counted : w)) : [...list, counted];
-    if ((await $.store.set("offHoursPrompts", next, { ifVersion: version })).isSet) return;
+    if ((await $.store.set("offHoursPrompts", counted, { ifVersion: version })).isSet) return;
   }
 };
 
 const offHoursLine = async ($: EngineInterface, now: number): Promise<string | null> => {
-  const list = await $.store.get("offHoursPrompts");
-  const w = Array.isArray(list) ? (list as OffWeek[]).find((x) => x.week === weekStart(now)) : undefined;
-  if (w === undefined || w.typed + w.remote === 0) return null;
+  const w = countOf(await $.store.get("offHoursPrompts"), weekStart(now));
+  if (w === null || w.typed + w.remote === 0) return null;
   const remote = w.remote === 0 ? "" : `, ${w.remote} of them through Remote Control`;
   return `After hours this week: ${plural(w.typed + w.remote, "prompt")}${remote}.`;
 };
