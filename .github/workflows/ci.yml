@@ -8,6 +8,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: write
@@ -26,9 +27,9 @@ jobs:
       - run: bun audit --audit-level=high
       - run: bun run typecheck
       - run: bun run lint
-      - run: bun run test
-        env:
-          COGLOAD_REQUIRE_WEBVIEW: "1"
       - run: bun tests/fixtures/busy-week.ts && git status --porcelain -- tests/fixtures/busy-week | (! grep .)
       - run: npm install -g @anthropic-ai/claude-code
       - run: claude plugin validate . && claude plugin validate plugin && claude plugin test plugin
+      - run: bun run test
+        env:
+          COGLOAD_REQUIRE_WEBVIEW: "1"
