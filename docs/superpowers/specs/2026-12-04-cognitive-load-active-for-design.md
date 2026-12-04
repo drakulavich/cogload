@@ -84,8 +84,7 @@ their expected strings; tests of `/cogload` and of toasts keep theirs.
 
 ## Docs
 
-`docs/reference.md` describes the band in four places (lines 60, 88, 90, 92,
-and the active hours paragraph at 94); the README shows
+`docs/reference.md` describes the band in five places (lines 60, 88, 90, 92 and 94); the README shows
 `● Heating · rest at 14:52`. Each gets the slots: the examples read
 `active for`, the 50-column rule becomes the trim order, the skips left and
 the active-hours hint are no longer said to appear in the band.
@@ -99,15 +98,16 @@ the active-hours hint are no longer said to appear in the band.
     the Width table;
   - during a rest at 80 columns: `● Heating · rest until 18:25 (7 min) · active for 6h35`,
     with no `skips left`;
-  - in off hours: `● Calm · off hours since 18:00 · active for 6h35`;
-  - with `activeFrom` set and `activeUntil` `off`, the band shows no
-    `active hours need` part, and the toast still shows once;
-  - with no rest ahead and `activeMin` 45: `● Calm · active for 45m`;
-  - with `activeMin` 0 and a rest ahead: `● Calm · rest at 18:15`.
+  - in off hours at 80 columns: `● Calm · off hours since 18:00 · active for 6h35`;
+  - with `activeFrom` set, `activeUntil` `off`, a rest ahead and `activeMin`
+    395, the band at 80 columns reads `● Calm · rest at 18:15 · active for 6h35`,
+    as with active hours off, and the toast still shows once;
+  - with no rest ahead and `activeMin` 45, at 80 columns: `● Calm · active for 45m`;
+  - with `activeMin` 0 and a rest ahead, at 80 columns: `● Calm · rest at 18:15`.
 - `no index, peak or active` in `register.test.ts` still fails on `74` or
   `peak` at every width, and stops forbidding `active` and the total.
 - `grep -n 'NARROW' plugin/hooks/register.ts` prints nothing.
 - `grep -rn ' today"\| today`' plugin/hooks/` prints nothing.
 - `bun run check` passes.
 - `docs/reference.md` and the README show `active for` in every band example
-  and say nothing of a 50-column band.
+  whose `activeMin` is above 0, and say nothing of a 50-column band.
