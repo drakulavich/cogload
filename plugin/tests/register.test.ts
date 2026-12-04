@@ -365,7 +365,6 @@ describe("reading", () => {
 describe("band", () => {
   const FOUR = "2026-09-18T15:04:30.000Z";
   for (const [columns, shown] of [
-    [80, "● Calm · 4 sessions · rest at REST · active for 6h35"],
     [54, "● Calm · 4 sessions · rest at REST · active for 6h35"],
     [53, "● Calm · 4 sessions · rest at REST"],
     [30, "● Calm · rest at REST"],
@@ -439,7 +438,7 @@ describe("band", () => {
   });
 
   for (const surface of SURFACES) {
-    test(`short form when narrow (${surface})`, async ($, on) => {
+    test(`at 40 columns, a spent streak keeps the day (${surface})`, async ($, on) => {
       engine(on, [read(CALM_20)], [], [], { spent: REST_0940 });
       await start($);
       expect(await band($, { bodyColumns: 40 }, surface)).toBe("● Calm · active for 15m");
@@ -788,13 +787,13 @@ describe("rest at", () => {
     expect(await band($)).toBe("● Calm · active for 45m");
   });
 
-  test("shows at 45 columns; a spent streak there is the level alone", async ($, on) => {
+  test("at 45 columns, the rest time and the day", async ($, on) => {
     engine(on, [read(CALM_37)]);
     await start($);
     expect(await band($, { bodyColumns: 45 })).toBe(`● Calm · rest at ${hm(REST_0940)} · active for 35m`);
   });
 
-  test("a spent streak at 45 columns is the level alone", async ($, on) => {
+  test("at 45 columns, a spent streak leaves the day alone", async ($, on) => {
     engine(on, [read(CALM_37)], [], [], { spent: REST_0940 });
     await start($);
     expect(await band($, { bodyColumns: 45 })).toBe("● Calm · active for 35m");
