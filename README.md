@@ -90,10 +90,10 @@ If your card told you something about your week, star [the repository](https://g
 
 ## Inside Claude Code
 
-The `cognitive-load` plugin draws the last hour's level above the prompt, with the time your rest starts, and `/cogload` says what drives it:
+The `cognitive-load` plugin draws the last hour's level above the prompt, with the time your rest starts and how long you have been active today, and `/cogload` says what drives it:
 
 ```
-● Heating · rest at 14:52
+● Heating · rest at 14:52 · active for 6h15
 ```
 
 ```

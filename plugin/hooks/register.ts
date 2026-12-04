@@ -14,7 +14,6 @@ const promptAt = atom({ plugin: "cognitive-load", key: "promptAt" } as const, 0)
 
 const LEVELS = ["Calm", "Warming", "Heating", "Fried"] as const;
 const COLOR: Record<Level, string> = { Calm: "success", Warming: "warning", Heating: "#ff8700", Fried: "red" };
-const NARROW = 50;
 const CLOCK_SKEW_MS = 60_000;
 const TOAST_GAP_MS = 2100;
 const HELD: readonly string[] = ["composer", "bridge"];
@@ -50,11 +49,11 @@ const OLDER = "cogload is older than this plugin: bun add -g @drakulavich/cogloa
 const MISSING_BOUND = (missing: string) => `Active hours need ${missing} too. Pick it in /config.`;
 const BAD_BOUND = (wanted: string) => `Active hours need ${wanted}. Fix it in /config.`;
 
-const lackOf = (options: Readonly<Record<string, unknown>>): { band: string; toast: string } | null => {
+const lackOf = (options: Readonly<Record<string, unknown>>): string | null => {
   const bad = badOf(options);
-  if (bad !== null) return { band: `active hours need ${bad}`, toast: BAD_BOUND(bad) };
+  if (bad !== null) return BAD_BOUND(bad);
   const missing = missingOf(options);
-  return missing === null ? null : { band: `active hours need ${missing}`, toast: MISSING_BOUND(missing) };
+  return missing === null ? null : MISSING_BOUND(missing);
 };
 const OFF_HOURS = (end: string) => `Active hours ended at ${end}. Time to stop for today. Change them in /config.`;
 const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
@@ -460,7 +459,7 @@ export const register: Register = (on, options) => {
       description: "What drives this hour's load, and the week's rests and skips",
     });
     toastOnce($, "welcomed", WELCOME)
-      .then(() => (lack === null ? undefined : toast($, lack.toast)))
+      .then(() => (lack === null ? undefined : toast($, lack)))
       .catch(() => {})
       .then(() => refresh($))
       .catch(() => {});
@@ -502,7 +501,7 @@ export const register: Register = (on, options) => {
     const result = await next(e);
     const field = e.key.startsWith("cognitive-load.") ? e.key.slice("cognitive-load.".length) : null;
     const now = field === "activeFrom" || field === "activeUntil" ? lackOf({ ...options, [field]: e.value }) : null;
-    if (now !== null) await toast($, now.toast);
+    if (now !== null) await toast($, now);
     return result;
   });
 
@@ -570,17 +569,26 @@ export const register: Register = (on, options) => {
     const over = overOf(s, now);
     const isAhead = until === null && s.restAt !== null && Date.parse(s.restAt) > Date.parse(s.asOf) && !(await isSpent($, s));
     const off = offSince(hours, now);
-    const parts: string[] = [];
-    if (until === null && over !== null && e.props.bodyColumns >= NARROW) parts.push(`${over.active} sessions`);
-    if (until !== null) {
-      parts.push(`rest until ${clockTime(until)} (${Math.ceil((until - now) / 60_000)} min)`);
-      if (e.props.bodyColumns >= NARROW) parts.push(skipsLeft((await skipsThisWeek($, now)).length));
-    } else if (lack !== null) parts.push(lack.band);
-    else if (off !== null) parts.push(`off hours since ${clockTime(off)}`);
-    else if (isAhead && s.restAt !== null) parts.push(`rest at ${clockTime(Date.parse(s.restAt))}`);
-    else if (e.props.bodyColumns >= NARROW && s.activeMin > 0) parts.push(`${formatMinutes(s.activeMin)} today`);
+    const slots = {
+      alert: until === null && over !== null ? `${over.active} sessions` : null,
+      next:
+        until !== null
+          ? `rest until ${clockTime(until)} (${Math.ceil((until - now) / 60_000)} min)`
+          : off !== null
+            ? `off hours since ${clockTime(off)}`
+            : isAhead && s.restAt !== null
+              ? `rest at ${clockTime(Date.parse(s.restAt))}`
+              : null,
+      day: s.activeMin > 0 ? `active for ${formatMinutes(s.activeMin)}` : null,
+    };
+    const level = `● ${s.level}`;
+    const shown = () => [slots.alert, slots.next, slots.day].filter((p): p is string => p !== null);
+    // The dot counts as two columns: some terminals draw it wide.
+    const width = () => level.length + 1 + shown().reduce((n, p) => n + 3 + p.length, 0);
+    for (const slot of ["day", "alert", "next"] as const) if (width() > e.props.bodyColumns) slots[slot] = null;
+    const parts = shown();
     const { Box, Text } = $.ui.resolve(e);
-    const head = Text({ color: COLOR[s.level], children: `● ${s.level}` });
+    const head = Text({ color: COLOR[s.level], children: level });
     const own = parts.length === 0 ? head : Box({ children: [head, Text({ dimColor: true, children: parts.map((p) => ` · ${p}`).join("") })] });
     return Box({ flexDirection: "column", children: [own, beneath] });
   });
