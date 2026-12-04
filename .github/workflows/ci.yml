@@ -3,11 +3,14 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
 permissions:
   contents: read
 jobs:
   check:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: write
@@ -23,11 +26,12 @@ jobs:
         with:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
+      - run: bun audit --audit-level=high
       - run: bun run typecheck
       - run: bun run lint
-      - run: bun run test
-        env:
-          COGLOAD_REQUIRE_WEBVIEW: "1"
       - run: bun tests/fixtures/busy-week.ts && git status --porcelain -- tests/fixtures/busy-week | (! grep .)
       - run: npm install -g @anthropic-ai/claude-code
       - run: claude plugin validate . && claude plugin validate plugin && claude plugin test plugin
+      - run: bun run test
+        env:
+          COGLOAD_REQUIRE_WEBVIEW: "1"
