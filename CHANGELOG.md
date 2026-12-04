@@ -5,6 +5,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-04
+
+### Changed
+- The band keeps each part in its own place, `● Heating · 6 sessions · rest at
+  18:15 · active for 6h35`, so a rest ahead no longer hides how long you have
+  been active today; the total reads `active for` instead of `today`. A narrow
+  band drops the total first, then the sessions count, then what comes next.
+  The active-hours hint and the skips left leave the band: the toast and
+  `/cogload` still show them. Plugin 0.21.0. (#330, #331)
+
 ## [0.24.0] - 2026-12-03
 
 ### Added
