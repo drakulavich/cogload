@@ -14,6 +14,13 @@ On 2026-12-04 the band read `● Calm · rest at 18:15` while `status.json` held
 `activeMin: 395`. The bare `6h35 today` also leaves the reader to guess what
 the number counts.
 
+[#128](https://github.com/drakulavich/cogload/pull/128) took `active 2h20` out of
+the band, with the index and the peak, to cut it to the level and the streak;
+the total came back later as `today`. This spec names it `active for` again,
+so the test `no index, peak or active` in `plugin/tests/register.test.ts`
+keeps forbidding the index and the peak, and stops forbidding `active` and the
+total at 60 columns and up.
+
 After this change:
 
 1. Today's total reads `active for 6h35` in place of `6h35 today`, wherever the
@@ -65,9 +72,12 @@ instead that the band shows when, and from 60 columns the total after it.
   - at 55 columns with the same reading, it reads `● Calm · rest at 18:15`;
   - at 60 columns, the first width that shows both, it reads the long form;
   - with no rest ahead and `activeMin` 45, it reads `● Calm · active for 45m`;
-  - with a rest ahead and `activeMin` 0, it reads `● Calm · rest at 18:15`;
-  - a running rest, the active-hours hint and `off hours since` show no total
-    at 80 columns.
+  - with a rest ahead and `activeMin` 0, it reads `● Calm · rest at 18:15`.
+- The existing tests of a running rest, the active-hours hint and
+  `off hours since`, which draw the band at 100 columns, pass unchanged: none
+  of them shows a total.
+- `no index, peak or active` still fails on `74` or `peak` at every width, and
+  on `active` or `25m` under 60 columns.
 - `grep -rn ' today"\| today`' plugin/` finds no band string ending in
   ` today`.
 - `bun run check` passes.
