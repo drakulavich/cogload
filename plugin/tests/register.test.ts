@@ -240,24 +240,24 @@ describe("reading", () => {
     engine(on, [{ stdout: AFTER_A_BREAK }], [], [], { welcomed: true });
     await clock.set(Date.parse("2026-10-03T10:40:30.000Z"));
     await start($);
-    expect(await band($)).toBe("● Calm · 1h20 today");
+    expect(await band($)).toBe("● Calm · active for 1h20");
   });
 
   for (const surface of SURFACES) {
     test(`draws the full line after session.start (${surface})`, async ($, on) => {
       engine(on, [read(CALM_20)]);
       await start($);
-      expect(await band($, {}, surface)).toBe(`● Calm · rest at ${hm(REST_0940)}`);
+      expect(await band($, {}, surface)).toBe(`● Calm · rest at ${hm(REST_0940)} · active for 15m`);
     });
   }
 
   test("a later turn replaces the reading", async ($, on) => {
     engine(on, [read("2026-09-18T15:04:30.000Z"), read("2026-09-18T15:05:30.000Z")]);
     await start($);
-    expect(await band($)).toBe(`● Calm · 4 sessions · rest at ${hm(REST_1541)}`);
+    expect(await band($)).toBe(`● Calm · 4 sessions · rest at ${hm(REST_1541)} · active for 5m`);
     await clock.advance(30_000);
     await turn($);
-    expect(await band($)).toBe(`● Warming · 5 sessions · rest at ${hm(REST_1541)}`);
+    expect(await band($)).toBe(`● Warming · 5 sessions · rest at ${hm(REST_1541)} · active for 10m`);
   });
 
   test("a failed run keeps the last good reading", async ($, on) => {
@@ -265,7 +265,7 @@ describe("reading", () => {
     engine(on, [read(CALM_20), { exitCode: 1 }], logs);
     await start($);
     await turn($);
-    expect(await band($)).toBe(`● Calm · rest at ${hm(REST_0940)}`);
+    expect(await band($)).toBe(`● Calm · rest at ${hm(REST_0940)} · active for 15m`);
     expect(logs).toEqual(["exit 1"]);
   });
 
@@ -273,7 +273,7 @@ describe("reading", () => {
     engine(on, [read(CALM_20)]);
     await start($);
     const texts = await (await mount($)).findAll({ type: "Text" });
-    expect(texts.map((t) => t.text)).toEqual(["● Calm", ` · rest at ${hm(REST_0940)}`, ENGINE_BAND]);
+    expect(texts.map((t) => t.text)).toEqual(["● Calm", ` · rest at ${hm(REST_0940)} · active for 15m`, ENGINE_BAND]);
   });
 
   test("a failed first run draws no band", async ($, on) => {
@@ -308,7 +308,7 @@ describe("reading", () => {
   test("accepts asOf less than a minute ahead", async ($, on) => {
     engine(on, [edited(CALM_20, { asOf: "2026-09-14T09:20:00.000Z" })]);
     await start($);
-    expect(await band($)).toBe(`● Calm · rest at ${hm(REST_0940)}`);
+    expect(await band($)).toBe(`● Calm · rest at ${hm(REST_0940)} · active for 15m`);
   });
 
   test("a run that cannot start draws no band, and a later good run does", async ($, on) => {
@@ -317,7 +317,7 @@ describe("reading", () => {
     await start($);
     expect(await band($)).toBe("");
     await turn($);
-    expect(await band($)).toBe(`● Calm · rest at ${hm(REST_0940)}`);
+    expect(await band($)).toBe(`● Calm · rest at ${hm(REST_0940)} · active for 15m`);
     expect(logs).toEqual(["not found"]);
   });
 
@@ -330,17 +330,17 @@ describe("reading", () => {
     await start($);
     await turnOnly($);
     await turn($);
-    expect(await band($)).toBe(`● Warming · 5 sessions · rest at ${hm(REST_1541)}`);
+    expect(await band($)).toBe(`● Warming · 5 sessions · rest at ${hm(REST_1541)} · active for 10m`);
     finishFirst({ exitCode: 0, stdout: recorded("2026-09-18T15:04:30.000Z") });
     await clock.advance(0);
-    expect(await band($)).toBe(`● Calm · 4 sessions · rest at ${hm(REST_1541)}`);
+    expect(await band($)).toBe(`● Calm · 4 sessions · rest at ${hm(REST_1541)} · active for 5m`);
   });
 
   test("a run that never ends does not hold the turn", async ($, on) => {
     engine(on, [read(CALM_20), new Promise<Answer>(() => {})]);
     await start($);
     expect(await turnOnly($)).toEqual({ text: "" });
-    expect(await band($)).toBe(`● Calm · rest at ${hm(REST_0940)}`);
+    expect(await band($)).toBe(`● Calm · rest at ${hm(REST_0940)} · active for 15m`);
   });
 
   test("a run that hits the timeout logs timeout", async ($, on) => {
@@ -363,6 +363,35 @@ describe("reading", () => {
 });
 
 describe("band", () => {
+  const FOUR = "2026-09-18T15:04:30.000Z";
+  for (const [columns, shown] of [
+    [80, "● Calm · 4 sessions · rest at REST · active for 6h35"],
+    [54, "● Calm · 4 sessions · rest at REST · active for 6h35"],
+    [53, "● Calm · 4 sessions · rest at REST"],
+    [30, "● Calm · rest at REST"],
+    [20, "● Calm"],
+  ] as const) {
+    test(`at ${columns} columns, drops the day, then the alert, then the next slot`, async ($, on) => {
+      engine(on, [edited(FOUR, { activeMin: 395 })]);
+      await clock.set(Date.parse(FOUR));
+      await start($);
+      expect(await band($, { bodyColumns: columns })).toBe(shown.replace("REST", hm(REST_1541)));
+    });
+  }
+
+  test("leaves the day out beside a rest ahead while the total is zero", async ($, on) => {
+    engine(on, [edited(CALM_20, { activeMin: 0 })]);
+    await start($);
+    expect(await band($, { bodyColumns: 80 })).toBe(`● Calm · rest at ${hm(REST_0940)}`);
+  });
+
+  test("names the total active for, with no rest ahead", async ($, on) => {
+    engine(on, [edited(AFTER, { activeMin: 45 })]);
+    await clock.set(Date.parse(AFTER));
+    await start($);
+    expect(await band($, { bodyColumns: 80 })).toBe("● Calm · active for 45m");
+  });
+
   test("leaves out a zero total", async ($, on) => {
     engine(on, [edited(AFTER, { activeMin: 0 })]);
     await clock.set(Date.parse(AFTER));
@@ -373,47 +402,47 @@ describe("band", () => {
   test("shows today's total, not the streak, with no streak running", async ($, on) => {
     engine(on, [read(AFTER)]);
     await start($);
-    expect(await band($)).toBe("● Calm · 6h00 today");
+    expect(await band($)).toBe("● Calm · active for 6h00");
   });
 
   for (const [asOf, shown] of [
     ["2026-09-14T12:02:30.000Z", "3h05"],
     ["2026-09-14T09:04:30.000Z", "5m"],
   ] as const) {
-    test(`formats ${shown} today once the rest is spent`, async ($, on) => {
+    test(`formats active for ${shown} once the rest is spent`, async ($, on) => {
       engine(on, [read(asOf)], [], [], { spent: REST_0940 });
       await start($);
-      expect(await band($)).toBe(`● Calm · ${shown} today`);
+      expect(await band($)).toBe(`● Calm · active for ${shown}`);
     });
   }
 
   test("at 120 columns, the level and the rest time", async ($, on) => {
     engine(on, [read(CALM_20)]);
     await start($);
-    expect(await band($, { bodyColumns: 120 })).toBe(`● Calm · rest at ${hm(REST_0940)}`);
+    expect(await band($, { bodyColumns: 120 })).toBe(`● Calm · rest at ${hm(REST_0940)} · active for 15m`);
   });
 
   // HEATING_20: index and peak 74, 25 minutes today.
   for (const columns of [40, 49, 50, 120]) {
-    test(`no index, peak or active at ${columns} columns`, async ($, on) => {
+    test(`no index or peak at ${columns} columns`, async ($, on) => {
       engine(on, [read(HEATING_20)]);
       await start($);
       const text = await band($, { bodyColumns: columns });
-      for (const gone of ["74", "peak", "active", "25m"]) expect(text).not.toContain(gone);
+      for (const gone of ["74", "peak"]) expect(text).not.toContain(gone);
     });
   }
 
   test("an override this week adds nothing to the band", async ($, on) => {
     engine(on, [read(CALM_20)], [], [], { overrides: [{ at: Date.parse(CALM_20) - 60 * 60_000, reason: "prod is down" }] });
     await start($);
-    expect(await band($, { bodyColumns: 120 })).toBe(`● Calm · rest at ${hm(REST_0940)}`);
+    expect(await band($, { bodyColumns: 120 })).toBe(`● Calm · rest at ${hm(REST_0940)} · active for 15m`);
   });
 
   for (const surface of SURFACES) {
     test(`short form when narrow (${surface})`, async ($, on) => {
       engine(on, [read(CALM_20)], [], [], { spent: REST_0940 });
       await start($);
-      expect(await band($, { bodyColumns: 40 }, surface)).toBe("● Calm");
+      expect(await band($, { bodyColumns: 40 }, surface)).toBe("● Calm · active for 15m");
     });
 
     test(`no band for a day with no work (${surface})`, async ($, on) => {
@@ -439,7 +468,7 @@ describe("band", () => {
     test(`a band while Calm with no streak (${surface})`, async ($, on) => {
       engine(on, [read(AFTER)]);
       await start($);
-      expect(await band($, {}, surface)).toBe("● Calm · 6h00 today");
+      expect(await band($, {}, surface)).toBe("● Calm · active for 6h00");
     });
   }
 
@@ -525,7 +554,7 @@ describe("rest", () => {
     engine(on, [read(CALM_DUE)], [], [], { welcomed: true });
     notifyDeny = "notifications are off";
     await start($);
-    expect(await band($)).toBe(`● Calm · rest until ${hhmm(NOW + REST_MS)} (10 min) · 5 skips left`);
+    expect(await band($)).toBe(`● Calm · rest until ${hhmm(NOW + REST_MS)} (10 min) · active for 45m`);
   });
 
   test("a rest starts when asOf reaches restAt", async ($, on) => {
@@ -564,7 +593,7 @@ describe("rest", () => {
     engine(on, [edited(CALM_DUE, { restMin: 7 })]);
     await clock.set(Date.parse(CALM_DUE));
     await start($);
-    expect(await band($)).toBe(`● Calm · rest until ${hhmm(Date.parse(CALM_DUE) + 7 * 60_000)} (7 min) · 5 skips left`);
+    expect(await band($)).toBe(`● Calm · rest until ${hhmm(Date.parse(CALM_DUE) + 7 * 60_000)} (7 min) · active for 45m`);
     await clock.advance(7 * 60_000);
     expect(await typed($, "next")).toEqual({ text: "next" });
   });
@@ -604,7 +633,7 @@ describe("rest", () => {
   test("a Fried reading at streak 37 starts the rest with no rest-at time", async ($, on) => {
     engine(on, [live(HEATING_37, { level: "Fried" })]);
     await start($);
-    expect(await band($)).toBe(`● Fried · rest until ${hhmm(NOW + REST_MS)} (10 min) · 5 skips left`);
+    expect(await band($)).toBe(`● Fried · rest until ${hhmm(NOW + REST_MS)} (10 min) · active for 35m`);
   });
 
   test("each held composer prompt gets when it goes, the next phrase, the minutes left and that it stays in the box", async ($, on) => {
@@ -714,7 +743,7 @@ describe("rest", () => {
   });
 
   for (const [columns, surface, tail] of [
-    [120, "terminal", " · 5 skips left"],
+    [120, "terminal", " · active for 45m"],
     [40, "desktop", ""],
   ] as const) {
     test(`the band says when the rest ends (${columns} columns)`, async ($, on) => {
@@ -727,7 +756,7 @@ describe("rest", () => {
   test("a rest draws the band while Calm", async ($, on) => {
     engine(on, [read(CALM_45)]);
     await start($);
-    expect(await band($)).toBe(`● Calm · rest until ${hhmm(NOW + REST_MS)} (10 min) · 5 skips left`);
+    expect(await band($)).toBe(`● Calm · rest until ${hhmm(NOW + REST_MS)} (10 min) · active for 45m`);
   });
 });
 
@@ -735,18 +764,18 @@ describe("rest at", () => {
   test("a live streak shows when its rest starts, and the time stays put", async ($, on) => {
     engine(on, [live(CALM_20)]);
     await start($);
-    const at = `● Calm · rest at ${hm(REST_0940)}`;
-    expect(await band($)).toBe(at);
+    const at = `● Calm · rest at ${hm(REST_0940)} · `;
+    expect(await band($)).toStartWith(at);
     await clock.advance(60_000);
-    expect(await band($)).toBe(at);
+    expect(await band($)).toStartWith(at);
     await clock.advance(60_000);
-    expect(await band($)).toBe(at);
+    expect(await band($)).toStartWith(at);
   });
 
   test("streak 37 shows the clock time, not minutes left", async ($, on) => {
     engine(on, [read(CALM_37)]);
     await start($);
-    expect(await band($)).toBe(`● Calm · rest at ${hm(REST_0940)}`);
+    expect(await band($)).toBe(`● Calm · rest at ${hm(REST_0940)} · active for 35m`);
   });
 
   test("after an override lifts the rest, the streak", async ($, on) => {
@@ -756,44 +785,44 @@ describe("rest at", () => {
       text: "override: prod is down, fixing it",
       context: [LIFTED],
     });
-    expect(await band($)).toBe("● Calm · 45m today");
+    expect(await band($)).toBe("● Calm · active for 45m");
   });
 
   test("shows at 45 columns; a spent streak there is the level alone", async ($, on) => {
     engine(on, [read(CALM_37)]);
     await start($);
-    expect(await band($, { bodyColumns: 45 })).toBe(`● Calm · rest at ${hm(REST_0940)}`);
+    expect(await band($, { bodyColumns: 45 })).toBe(`● Calm · rest at ${hm(REST_0940)} · active for 35m`);
   });
 
   test("a spent streak at 45 columns is the level alone", async ($, on) => {
     engine(on, [read(CALM_37)], [], [], { spent: REST_0940 });
     await start($);
-    expect(await band($, { bodyColumns: 45 })).toBe("● Calm");
+    expect(await band($, { bodyColumns: 45 })).toBe("● Calm · active for 35m");
   });
 
   test("draws the band while Heating", async ($, on) => {
     engine(on, [read(HEATING_37)]);
     await start($);
-    expect(await band($)).toBe(`● Heating · 5 sessions · rest at ${hm(REST_1541)}`);
+    expect(await band($)).toBe(`● Heating · 5 sessions · rest at ${hm(REST_1541)} · active for 35m`);
   });
 
   test("none for a streak that already held", async ($, on) => {
     engine(on, [read(CALM_37)], [], [], { spent: REST_0940 });
     await start($);
-    expect(await band($)).toBe("● Calm · 35m today");
+    expect(await band($)).toBe("● Calm · active for 35m");
   });
 
   test("a restAt five minutes off the spent one is another streak", async ($, on) => {
     engine(on, [read(CALM_37)], [], [], { spent: iso(Date.parse(REST_0940) - 5 * 60_000) });
     await start($);
-    expect(await band($)).toBe(`● Calm · rest at ${hm(REST_0940)}`);
+    expect(await band($)).toBe(`● Calm · rest at ${hm(REST_0940)} · active for 35m`);
   });
 
   // At 15:20:30 on a 20-minute streak, 40 minus the streak would say 15:40.
   test("shows restAt as cogload prints it, not the streak's minutes", async ($, on) => {
     engine(on, [read(HEATING_20)]);
     await start($);
-    expect(await band($)).toBe(`● Heating · 5 sessions · rest at ${hm(REST_1541)}`);
+    expect(await band($)).toBe(`● Heating · 5 sessions · rest at ${hm(REST_1541)} · active for 25m`);
   });
 });
 
@@ -811,7 +840,7 @@ describe("override", () => {
     await start($);
     expect(await typed($, "override: prod is down\nfix the hotfix")).toEqual({ text: "fix the hotfix" });
     expect(await typed($, "next")).toEqual({ text: "next" });
-    expect(await band($)).toBe("● Calm · 45m today");
+    expect(await band($)).toBe("● Calm · active for 45m");
   });
 
   for (const prompt of ["override: ok\nfix it", "override:", "override: prod down", "fix it\noverride: no"]) {
@@ -957,23 +986,16 @@ describe("powerbank", () => {
     expect(store.restUntil).toBe(NOW + REST_MS);
   });
 
-  for (const [overrides, shown] of [
-    [skipsAt(MONDAY + HOUR, MONDAY + 2 * HOUR), "3 skips left"],
-    [FIVE.slice(1), "1 skip left"],
-    [FIVE, "no skips left"],
-    [skipsAt(...[1, 2, 3, 4].map((h) => MONDAY - h * HOUR), MONDAY), "4 skips left"],
-  ] as const) {
-    test(`during a rest the band says ${shown}`, async ($, on) => {
-      engine(on, [read(TUESDAY_DUE)], [], [], { overrides });
-      await start($);
-      expect(await band($)).toBe(`● Calm · rest until ${hhmm(NOW + REST_MS)} (10 min) · ${shown}`);
-    });
-  }
+  test("during a rest the band leaves the skips to /cogload", async ($, on) => {
+    engine(on, [read(TUESDAY_DUE)], [], [], { overrides: skipsAt(MONDAY + HOUR, MONDAY + 2 * HOUR) });
+    await start($);
+    expect(await band($)).toBe(`● Calm · rest until ${hhmm(NOW + REST_MS)} (10 min) · active for 45m`);
+  });
 
   test("outside a rest the band shows no skips", async ($, on) => {
     engine(on, [read(TUESDAY_20)], [], [], { overrides: [...FIVE] });
     await start($);
-    expect(await band($, { bodyColumns: 120 })).toBe(`● Calm · rest at ${hm("2026-09-15T10:40:00.000Z")}`);
+    expect(await band($, { bodyColumns: 120 })).toBe(`● Calm · rest at ${hm("2026-09-15T10:40:00.000Z")} · active for 15m`);
   });
 });
 
@@ -1328,9 +1350,9 @@ describe("every minute", () => {
   test("the band counts down the rest", async ($, on) => {
     engine(on, [live(CALM_DUE)]);
     await start($);
-    expect(await band($)).toBe(`● Calm · rest until ${hhmm(NOW + REST_MS)} (10 min) · 5 skips left`);
+    expect(await band($)).toBe(`● Calm · rest until ${hhmm(NOW + REST_MS)} (10 min) · active for 45m`);
     await clock.advance(3 * 60_000);
-    expect(await band($)).toBe(`● Calm · rest until ${hhmm(NOW + REST_MS)} (7 min) · 5 skips left`);
+    expect(await band($)).toBe(`● Calm · rest until ${hhmm(NOW + REST_MS)} (7 min) · active for 45m`);
   });
 
   test("the band drops the rest once it is over", async ($, on) => {
@@ -1488,7 +1510,7 @@ describe("a stale reading", () => {
     engine(on, [read(CALM_20), ...failing(10)]);
     await start($);
     await clock.advance(4 * 60_000);
-    expect(await band($)).toBe(`● Calm · rest at ${hm(REST_0940)}`);
+    expect(await band($)).toBe(`● Calm · rest at ${hm(REST_0940)} · active for 15m`);
     await clock.advance(60_000);
     expect(await band($)).toBe("");
   });
@@ -1499,7 +1521,7 @@ describe("a stale reading", () => {
     await clock.advance(6 * 60_000);
     expect(await band($)).toBe("");
     await clock.advance(60_000);
-    expect(await band($)).toBe(`● Calm · rest at ${hm(REST_0940)}`);
+    expect(await band($)).toBe(`● Calm · rest at ${hm(REST_0940)} · active for 25m`);
   });
 
   test("a rest keeps holding prompts after its reading clears", async ($, on) => {
@@ -1526,7 +1548,7 @@ describe("cogload in ~/.bun/bin", () => {
     await start($);
     const text = await band($);
     expectNoHome([text]);
-    expect(text).toBe(`● Calm · rest at ${hm(REST_0940)}`);
+    expect(text).toBe(`● Calm · rest at ${hm(REST_0940)} · active for 15m`);
     expect(calls).toEqual([STATUS, [BIN, "status"]]);
     expect(toasts).toEqual([]);
     expect(logs).toEqual([]);
@@ -2086,15 +2108,15 @@ describe("active sessions", () => {
   });
 
   for (const [name, asOf, columns, store, shown] of [
-    ["five at 50 columns", HEATING_20, 50, { spent: REST_1541 }, "● Heating · 5 sessions · 25m today"],
-    ["five at 49 columns", HEATING_20, 49, { spent: REST_1541 }, "● Heating"],
-    ["three", FRI_3, 50, { spent: REST_1541 }, "● Calm · 5m today"],
+    ["five at 40 columns", HEATING_20, 40, { spent: REST_1541 }, "● Heating · 5 sessions · active for 25m"],
+    ["five at 39 columns", HEATING_20, 39, { spent: REST_1541 }, "● Heating · 5 sessions"],
+    ["three", FRI_3, 50, { spent: REST_1541 }, "● Calm · active for 5m"],
     [
       "five during a rest",
       HEATING_20,
       50,
       { restUntil: Date.parse(HEATING_20) + 5 * 60_000 },
-      `● Heating · rest until ${hm("2026-09-18T15:25:30.000Z")} (5 min) · 5 skips left`,
+      `● Heating · rest until ${hm("2026-09-18T15:25:30.000Z")} (5 min)`,
     ],
   ] as const) {
     test(`the band with ${name}`, async ($, on) => {
@@ -2109,7 +2131,7 @@ describe("active sessions", () => {
     setup(on, [edited("2026-09-14T15:20:30.000Z", { asOf: "2026-09-14T15:14:30.000Z" })]);
     await clock.set(Date.parse("2026-09-14T15:20:30.000Z"));
     await start($);
-    expect(await band($)).toBe("● Calm · 6h00 today");
+    expect(await band($)).toBe("● Calm · active for 6h00");
   });
 
   for (const [asOf, expected] of [
@@ -2179,7 +2201,7 @@ describe("active hours", () => {
     expect(await typed($, "plan")).toEqual({ text: "plan" });
     await clock.advance(0);
     expect(offToasts(toasts)).toEqual([]);
-    expect(await band($)).toBe("● Calm · 6h00 today");
+    expect(await band($)).toBe("● Calm · active for 6h00");
   });
 
   test("the wrap-up at 20:00 raises one system notification, and 20:10 none", HOURS, async ($, on) => {
@@ -2203,13 +2225,13 @@ describe("active hours", () => {
     await typed($, "plan");
     await clock.advance(0);
     expect(offToasts(toasts)).toEqual([]);
-    expect(await band($)).toBe("● Calm · 6h00 today");
+    expect(await band($)).toBe("● Calm · active for 6h00");
     await clock.set(local(18));
     expect(await typed($, "plan")).toEqual({ text: "plan" });
     await clock.advance(0);
     expect(offToasts(toasts)).toEqual([ENDED("18:00")]);
     expect(store.offWarnedAt).toBe(clock.now());
-    expect(await band($)).toBe("● Calm · off hours since 18:00");
+    expect(await band($)).toBe("● Calm · off hours since 18:00 · active for 6h00");
     await clock.set(local(18, 10));
     await typed($, "plan");
     await clock.set(local(7));
@@ -2250,12 +2272,12 @@ describe("active hours", () => {
     await typed($, "plan");
     await clock.advance(0);
     expect(offToasts(toasts)).toEqual([]);
-    expect(await band($)).toBe("● Calm · 6h00 today");
+    expect(await band($)).toBe("● Calm · active for 6h00");
     await clock.set(local(6));
     await typed($, "plan");
     await clock.advance(0);
     expect(offToasts(toasts)).toEqual([ENDED("06:00")]);
-    expect(await band($)).toBe("● Calm · off hours since 06:00");
+    expect(await band($)).toBe("● Calm · off hours since 06:00 · active for 6h00");
     await clock.set(local(21, 59));
     await typed($, "plan");
     await clock.advance(0);
@@ -2297,8 +2319,8 @@ describe("active hours", () => {
   ] as const) {
     test(`${hours.activeFrom}-${hours.activeUntil} says ${missing} is missing, once per load`, { options: hours }, async ($, on) => {
       const { toasts } = await setup($, on, 20);
-      expect(await band($, { bodyColumns: 40 })).toBe(`● Calm · active hours need ${missing}`);
-      expect(await band($)).toBe(`● Calm · active hours need ${missing}`);
+      expect(await band($, { bodyColumns: 40 })).toBe("● Calm · active for 6h00");
+      expect(await band($)).toBe("● Calm · active for 6h00");
       expect(await typed($, "plan")).toEqual({ text: "plan" });
       await clock.advance(3000);
       // AFTER's line counts 15 decisions.
@@ -2313,7 +2335,7 @@ describe("active hours", () => {
   ] as const) {
     test(`${hours.activeFrom}-${hours.activeUntil} asks for ${wanted}`, { options: hours }, async ($, on) => {
       const { toasts } = await setup($, on, 20);
-      expect(await band($)).toBe(`● Calm · active hours need ${wanted}`);
+      expect(await band($)).toBe("● Calm · active for 6h00");
       await clock.advance(3000);
       expect(toasts.filter((text) => text.startsWith("Active hours"))).toEqual([`Active hours need ${wanted}. Fix it in /config.`]);
     });
@@ -2447,7 +2469,7 @@ describe("active hours", () => {
   test("one bound set keeps a running rest's part in the band", { options: { activeFrom: "09:00", activeUntil: "off" } }, async ($, on) => {
     engine(on, [read(CALM_DUE)], [], [], { welcomed: true });
     await start($);
-    expect(await band($)).toBe(`● Calm · rest until ${hhmm(NOW + REST_MS)} (10 min) · 5 skips left`);
+    expect(await band($)).toBe(`● Calm · rest until ${hhmm(NOW + REST_MS)} (10 min) · active for 45m`);
   });
 
   for (const [hours, expected] of [
@@ -2459,7 +2481,7 @@ describe("active hours", () => {
       await typed($, "plan");
       await clock.advance(0);
       expect(offToasts(toasts)).toEqual(expected.map(ENDED));
-      expect(await band($)).toBe(expected.length === 0 ? "● Calm · 6h00 today" : `● Calm · off hours since ${expected[0]}`);
+      expect(await band($)).toBe(expected.length === 0 ? "● Calm · active for 6h00" : `● Calm · off hours since ${expected[0]} · active for 6h00`);
     });
   }
 });
