@@ -6,7 +6,16 @@
   <a href="https://www.npmjs.com/package/@drakulavich/cogload"><img src="https://img.shields.io/npm/v/@drakulavich/cogload?logo=npm&color=cb3837" alt="npm"></a>
 </p>
 
-<p align="center"><b>How hard was today?</b> cogload reads the transcripts Claude Code already writes on your machine and scores every hour 0–100 from parallel sessions, prompt pace, agent supervision, model output, streak length and late-night work. Nothing leaves the machine, no message text is kept.</p>
+<p align="center"><b>Wellbeing for Claude Code.</b> The Claude apps have break reminders, quiet hours and a monthly recap under Settings › Wellbeing. cogload brings them to Claude Code and adds a score: it reads the transcripts Claude Code already writes on your machine and scores every hour 0–100 from parallel sessions, prompt pace, agent supervision, model output, streak length and late-night work. Nothing leaves the machine, no message text is kept.</p>
+
+| In the Claude apps' [Wellbeing settings](https://support.claude.com/en/articles/15672868-set-break-reminders-and-quiet-hours) | In cogload for Claude Code |
+|---|---|
+| A break reminder after a set time with Claude in a day, which you can snooze or dismiss | A ten-minute rest after 40 minutes without a break, or in a Fried hour. Prompts you send wait in the box until it ends; a `skip:` with a reason lifts it, five times a week |
+| Quiet hours: a reminder when you open Claude during them | Active hours: a toast on the first prompt after them, and a count of the week's prompts sent after hours, Remote Control included |
+| A monthly recap: topics, the busiest day and hour | `cogload card` for the last two weeks, `cogload trend` for four, and an hour-by-hour grid |
+| | A toast when four or more sessions run within 30 minutes, or 12 decisions pile up in an hour, and the hour's level above the prompt |
+
+cogload is an independent project, not made by Anthropic.
 
 In the Syntax [Vibe Health Check](https://ai-health.syntax.fm) survey of developers who use AI heavily (3,593 answers, July 31 to August 28, 2026), 52% keep prompting past the point they meant to stop often or daily, and 71% feel pressure to produce more often or daily. Sleep changed for 63% of those who find it hard to stop, against 23% of those who rarely overrun. The answers are self-reported; cogload counts the streaks and late hours from your own transcripts.
 
