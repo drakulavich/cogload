@@ -2389,6 +2389,15 @@ describe("active hours", () => {
     expect(store.offHoursPrompts).toEqual({ week, typed: 1, remote: 0 });
   });
 
+  test("with an 18:00 end, a typed prompt at 17:59 does not count and a phone prompt at 18:01 does", HOURS, async ($, on) => {
+    await setup($, on, 17, 59);
+    await typed($, "plan");
+    await clock.set(clock.now() + 2 * 60_000);
+    await typed($, "plan", "bridge");
+    todayRuns = [{ stdout: "{}" }];
+    expect(await cogload($)).toBe("Nothing scored this hour.\nAfter hours this week: 1 prompt, 1 of them through Remote Control.");
+  });
+
   test("a phone prompt at 20:00 counts as remote", HOURS, async ($, on) => {
     const { store } = await setup($, on, 20);
     await typed($, "plan", "bridge");
