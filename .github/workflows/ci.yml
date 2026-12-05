@@ -17,7 +17,7 @@ jobs:
       checks: write
     steps:
       - if: github.event_name == 'pull_request'
-        uses: drakulavich/bite-the-diff@v1.1.0
+        uses: drakulavich/bite-the-diff@v1.2.1
         with:
           exclude: |
             tests/fixtures/busy-week/**
