@@ -1,12 +1,12 @@
 {
   "name": "cogload",
-  "description": "Keep your head cold. See when you're running hot in Claude Code, and get pulled away before you fry.",
+  "description": "Wellbeing for Claude Code: see the load of every hour, and rest before it fries you.",
   "owner": { "name": "Anton Yakutovich" },
   "plugins": [
     {
       "name": "cognitive-load",
       "source": "./plugin",
-      "description": "A fuse for your head: it shows the heat, warns you, then trips before you burn out."
+      "description": "Wellbeing for Claude Code: a ten-minute rest that holds your prompts, active hours, and a toast when sessions or decisions pile up."
     }
   ]
 }
