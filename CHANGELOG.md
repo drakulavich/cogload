@@ -5,6 +5,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.25.1] - 2026-12-05
+
+### Changed
+- cogload is described as Wellbeing for Claude Code: the README sets each of
+  the Claude apps' Wellbeing settings next to what cogload does in Claude
+  Code, and the package and plugin descriptions say the same. Plugin 0.21.1.
+  (#336)
+- The README shows which prompt the after-hours count takes at an 18:00 end:
+  one typed at 17:59 is not counted, one sent through Remote Control at 18:01
+  is. (#334)
+
 ## [0.25.0] - 2026-12-04
 
 ### Changed
