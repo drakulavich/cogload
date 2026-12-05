@@ -1,7 +1,6 @@
 # cognitive-load
 
-A fuse for your head in Claude Code. It shows how hot this hour runs above the
-prompt, and after 40 minutes without a break it holds your prompts for ten
+Wellbeing for Claude Code. It shows how hot this hour runs above the prompt, and after 40 minutes without a break it holds your prompts for ten
 minutes so you take one.
 
 Works in Claude Code only. It needs the free
