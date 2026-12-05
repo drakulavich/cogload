@@ -3,3 +3,6 @@ minimumReleaseAge = 259200
 
 [fmt]
 printWidth = 160
+
+[test]
+preload = ["./tests/helpers/no-color.ts"]
