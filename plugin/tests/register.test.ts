@@ -1265,7 +1265,7 @@ describe("/cogload", () => {
   });
 });
 
-const WELCOME = "Wellbeing for Claude Code is on. The dot above the prompt shows how hot this hour runs.";
+const WELCOME = "Keep your head cold. The dot above the prompt shows how hot this hour runs.";
 const MISSING = "cogload is not on Claude Code's PATH: bun add -g @drakulavich/cogload";
 const OLDER = "cogload is older than this plugin: bun add -g @drakulavich/cogload@latest";
 

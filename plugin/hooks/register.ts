@@ -42,7 +42,7 @@ const QUEUED = "It stays in the box, and goes as it reads then.";
 const WARNING = (n: number, single: number) =>
   `${n} active sessions in 30 min${single === 0 ? "" : `, ${single} with one action`}. Finish this one before the next.`;
 const DECIDED = (n: number) => `${n} decisions this hour. Batch the questions, or let one agent wait.`;
-const WELCOME = "Wellbeing for Claude Code is on. The dot above the prompt shows how hot this hour runs.";
+const WELCOME = "Keep your head cold. The dot above the prompt shows how hot this hour runs.";
 const MISSING = "cogload is not on Claude Code's PATH: bun add -g @drakulavich/cogload";
 const NO_READING = "cogload gave no reading.";
 const OLDER = "cogload is older than this plugin: bun add -g @drakulavich/cogload@latest";
