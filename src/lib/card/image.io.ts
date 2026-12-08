@@ -52,9 +52,8 @@ export async function renderCard(html: string, out: string, timeoutMs = 15_000):
     return;
   }
   // Ctrl-C (or a hangup, or kill) mid-render would skip the finally below and
-  // leave the page behind: remove it, then end as the signal would have. The
-  // handlers go in before the directory exists, and a synchronous mkdtemp sets
-  // `dir` before any handler can run (#343).
+  // leave the page behind: remove it, then end as the signal would have.
+  // Handlers before a synchronous mkdtemp: none can run with `dir` unset (#343).
   let dir: string | undefined;
   const onSignal = (signal: NodeJS.Signals): void => {
     if (dir !== undefined) rmSync(dir, { recursive: true, force: true });
