@@ -5,6 +5,7 @@
   <a href="https://bun.sh"><img src="https://img.shields.io/badge/runtime-Bun-f9f1e1?logo=bun" alt="Bun"></a>
   <a href="https://www.npmjs.com/package/@drakulavich/cogload"><img src="https://img.shields.io/npm/v/@drakulavich/cogload?logo=npm&color=cb3837" alt="npm"></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/drakulavich/cogload"><img src="https://api.scorecard.dev/projects/github.com/drakulavich/cogload/badge" alt="OpenSSF Scorecard"></a>
+  <a href="https://flakiness.io/Laputa/cogload"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fflakiness.io%2Fapi%2Fbadge%3Finput%3D%257B%2522badgeToken%2522%253A%2522badge-70WZPK8WXlB7YZZyvHjCiX%2522%257D" alt="Tests"></a>
 </p>
 
 <p align="center"><b>Wellbeing for Claude Code.</b> The Claude apps have break reminders, quiet hours and a monthly recap under Settings › Wellbeing. cogload brings them to Claude Code and adds a score: it reads the transcripts Claude Code already writes on your machine and scores every hour 0–100 from parallel sessions, prompt pace, agent supervision, model output, streak length and late-night work. Nothing leaves the machine, no message text is kept.</p>
