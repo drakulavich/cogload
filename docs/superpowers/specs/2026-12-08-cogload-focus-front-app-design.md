@@ -62,12 +62,9 @@ flowchart LR
   E -->|unknown or none| U[focus unknown]
   I & O & U --> F{lsappinfo: terminal in front?}
   F -->|yes| W1[line, front true]
-  F -->|no| N{focus is out?}
+  F -->|no, or lsappinfo fails| N{focus is out?}
   N -->|yes| X[no line]
-  N -->|no| W2[line, front false]
-  F -->|lsappinfo fails| M{focus is out?}
-  M -->|yes| X
-  M -->|no| W3[line without front]
+  N -->|no| W2[line, front false or none]
 ```
 
 ## What the log holds when the code cannot help
@@ -118,9 +115,9 @@ each; a blurred tick now starts `cogload` too, about 20 ms.
   `"front":false` for `focus in`; a `lsappinfo` that exits 1 writes the
   `focus in` line without `front` and nothing for `focus out`. No line holds a
   bundle ID.
-- `claude plugin test plugin`, argv compared whole: with `focusLog: true` a
-  tick at `blurred` runs `["cogload", "focus", "out", "--at", …]`; `focused`
-  and `unknown` keep their calls.
+- `claude plugin test plugin`: the existing test "a minute with the window
+  blurred runs no cogload focus" now expects
+  `["cogload", "focus", "out", "--at", …]`, argv compared whole.
 - `bun run check` passes.
 - After release, on the personal Mac: a day of work in Rex leaves lines with
   `"front":true`; that day's count of minutes with `front` true and with
