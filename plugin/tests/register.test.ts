@@ -2230,12 +2230,19 @@ describe("active hours", () => {
     expect(offToasts(toasts)).toEqual([ENDED("18:00")]);
   });
 
-  test("12:00 is active; 18:00 warns once, and 18:10 and 07:00 next morning do not", HOURS, async ($, on) => {
-    const { toasts, store } = await setup($, on, 12);
+  test("12:00 is active", HOURS, async ($, on) => {
+    const { toasts } = await setup($, on, 12);
     await typed($, "plan");
     await clock.advance(0);
     expect(offToasts(toasts)).toEqual([]);
     expect(await band($)).toBe("● Calm · active for 6h00");
+  });
+
+  test("17:59 is active; 18:00 warns once, and 18:10 does not", HOURS, async ($, on) => {
+    const { toasts, store } = await setup($, on, 17, 59);
+    await typed($, "plan");
+    await clock.advance(0);
+    expect(offToasts(toasts)).toEqual([]);
     await clock.set(local(18));
     expect(await typed($, "plan")).toEqual({ text: "plan" });
     await clock.advance(0);
@@ -2244,10 +2251,17 @@ describe("active hours", () => {
     expect(await band($)).toBe("● Calm · off hours since 18:00 · active for 6h00");
     await clock.set(local(18, 10));
     await typed($, "plan");
+    await clock.advance(0);
+    expect(offToasts(toasts)).toEqual([ENDED("18:00")]);
+  });
+
+  test("a toast at 18:00 still covers 07:00 the next morning", HOURS, async ($, on) => {
+    const { toasts, store } = await setup($, on, 6, 59);
+    store.offWarnedAt = local(18) - DAY_MS;
     await clock.set(local(7));
     await typed($, "plan");
     await clock.advance(0);
-    expect(offToasts(toasts)).toEqual([ENDED("18:00")]);
+    expect(offToasts(toasts)).toEqual([]);
   });
 
   test("a toast yesterday does not cover today's off hours", HOURS, async ($, on) => {
@@ -2275,10 +2289,17 @@ describe("active hours", () => {
     expect(offToasts(toasts)).toEqual([]);
   });
 
-  test("22:00-06:00 crosses midnight", { options: { activeFrom: "22:00", activeUntil: "06:00" } }, async ($, on) => {
+  const NIGHT = { options: { activeFrom: "22:00", activeUntil: "06:00" } } as const;
+
+  test("22:00-06:00: 23:00 is active", NIGHT, async ($, on) => {
     const { toasts } = await setup($, on, 23);
     await typed($, "plan");
-    await clock.set(local(5, 59));
+    await clock.advance(0);
+    expect(offToasts(toasts)).toEqual([]);
+  });
+
+  test("22:00-06:00: 05:59 past midnight is active, 06:00 warns", NIGHT, async ($, on) => {
+    const { toasts } = await setup($, on, 5, 59);
     await typed($, "plan");
     await clock.advance(0);
     expect(offToasts(toasts)).toEqual([]);
@@ -2288,10 +2309,15 @@ describe("active hours", () => {
     await clock.advance(0);
     expect(offToasts(toasts)).toEqual([ENDED("06:00")]);
     expect(await band($)).toBe("● Calm · off hours since 06:00 · active for 6h00");
+  });
+
+  test("22:00-06:00: a toast at 06:00 still covers 21:59", NIGHT, async ($, on) => {
+    const { toasts, store } = await setup($, on, 21, 58);
+    store.offWarnedAt = local(6) - DAY_MS;
     await clock.set(local(21, 59));
     await typed($, "plan");
     await clock.advance(0);
-    expect(offToasts(toasts)).toEqual([ENDED("06:00")]);
+    expect(offToasts(toasts)).toEqual([]);
   });
 
   test("a phone prompt and /cogload raise nothing; the next typed prompt does", HOURS, async ($, on) => {
