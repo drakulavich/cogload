@@ -4,7 +4,7 @@ import { basename, join } from "node:path";
 import { CardWriteError, cardData, cardHtml, loadAssets, openCard, renderCard, sentenceText } from "../lib/card/index.ts";
 import { trendOf } from "../lib/metrics/index.ts";
 import { report, type Timing } from "../lib/report/index.ts";
-import { appendFocus, appendRest, readRests } from "../lib/rests/index.ts";
+import { appendFocus, appendRest, readRests, terminalInFront } from "../lib/rests/index.ts";
 import { renderStatus, statusOf, streakFrom, writeStatus } from "../lib/status/index.ts";
 import { renderDay, renderJson, renderTrend, renderWeek } from "../lib/text/index.ts";
 import type { TranscriptCache } from "../lib/transcripts/index.ts";
@@ -32,7 +32,7 @@ export async function rest(a: Args): Promise<number> {
 }
 
 export async function focus(a: Args): Promise<number> {
-  await appendFocus(a.focus!.focus, a.focus!.at, process.env);
+  await appendFocus(a.focus!.focus, a.focus!.at, await terminalInFront(), process.env);
   return 0;
 }
 

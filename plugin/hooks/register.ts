@@ -355,11 +355,11 @@ const logRest = ($: EngineInterface, event: "start" | "lift", at: number) => run
 
 const FOCUS = { plugin: "engine", key: "focus" } as const;
 
-// A blurred window writes nothing; no value at all is as unknown as `unknown`.
+// No value at all is as unknown as `unknown`.
 const logFocus = async ($: EngineInterface) => {
   const { value } = await $.state.get(FOCUS);
-  if (value === "blurred") return;
-  await run($, ["focus", value === "focused" ? "in" : "unknown", "--at", new Date(await $.clock.now()).toISOString()]);
+  const word = value === "focused" ? "in" : value === "blurred" ? "out" : "unknown";
+  await run($, ["focus", word, "--at", new Date(await $.clock.now()).toISOString()]);
 };
 
 const take = async ($: EngineInterface, s: Status) => {

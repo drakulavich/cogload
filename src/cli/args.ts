@@ -8,7 +8,7 @@ export const USAGE = `usage: cogload [window]                 the last 7 days, o
        cogload status                   write today's load for a status line
        cogload rest start|lift --at <instant>
                                         record a rest, for the plugin
-       cogload focus in|unknown --at <instant>
+       cogload focus in|out|unknown --at <instant>
                                         record terminal focus, for the plugin
 
 window:
@@ -260,6 +260,6 @@ function restArgs(a: Args, words: string[], at: string | null, given: Set<string
 
 function focusArgs(a: Args, words: string[], at: string | null, given: Set<string>): Args {
   const [focus, extra] = words;
-  if ((focus !== "in" && focus !== "unknown") || extra !== undefined) throw new UsageError("focus takes in or unknown");
+  if ((focus !== "in" && focus !== "out" && focus !== "unknown") || extra !== undefined) throw new UsageError("focus takes in, out or unknown");
   return { ...a, command: "focus", focus: { focus, at: atOf("focus", at, given) } };
 }

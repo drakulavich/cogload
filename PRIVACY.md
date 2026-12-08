@@ -33,10 +33,12 @@ title.
   `cogload rest` when the plugin runs it. Nothing else is in a line, and lines
   are never removed.
 - `~/.claude/cogload/focus.jsonl`: one line for each minute a Claude Code
-  window had the focus, or could not say, with its time and the word `in` or
-  `unknown`, written by `cogload focus` when the plugin runs it, which it does
-  only with `focusLog` turned on in `/config` (off by default). Nothing else
-  is in a line, and lines are never removed.
+  window had the focus, could not say, or lost it while a terminal app was in
+  front, with its time, the word `in`, `unknown` or `out`, and on macOS
+  whether a terminal app was in front (`front`), never which app. It is
+  written by `cogload focus` when the plugin runs it, which it does only with
+  `focusLog` turned on in `/config` (off by default). Nothing else is in a
+  line, and lines are never removed.
 - `~/Downloads/cogload-card.png`, or the path you give with `--out`, when you
   run `cogload card`. While
   it renders, a copy of the page sits in the temporary directory as a `0600`
