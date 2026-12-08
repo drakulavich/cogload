@@ -1,7 +1,7 @@
 // The only module that reads the card assets, opens a Bun.WebView or Bun.Image,
 // writes the card, and starts another program: the opener that shows it.
-import { rmSync } from "node:fs";
-import { mkdtemp, open, readFile, rename, rm, unlink, writeFile } from "node:fs/promises";
+import { mkdtempSync, rmSync } from "node:fs";
+import { open, readFile, rename, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -51,16 +51,21 @@ export async function renderCard(html: string, out: string, timeoutMs = 15_000):
     await write(out, html);
     return;
   }
-  const dir = await mkdtemp(join(tmpdir(), "cogload-card-")).catch(() => {
-    throw new Error(TEMP_LINE);
-  });
   // Ctrl-C (or a hangup, or kill) mid-render would skip the finally below and
   // leave the page behind: remove it, then end as the signal would have.
+  // Handlers before a synchronous mkdtemp: none can run with `dir` unset (#343).
+  let dir: string | undefined;
   const onSignal = (signal: NodeJS.Signals): void => {
-    rmSync(dir, { recursive: true, force: true });
+    if (dir !== undefined) rmSync(dir, { recursive: true, force: true });
     process.exit(128 + ({ SIGHUP: 1, SIGINT: 2, SIGTERM: 15 } as Record<string, number>)[signal]!);
   };
   for (const s of SIGNALS) process.once(s, onSignal);
+  try {
+    dir = mkdtempSync(join(tmpdir(), "cogload-card-"));
+  } catch {
+    for (const s of SIGNALS) process.off(s, onSignal);
+    throw new Error(TEMP_LINE);
+  }
   let bytes: Uint8Array | null;
   try {
     const page = join(dir, "card.html");
