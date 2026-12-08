@@ -5,6 +5,22 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-08
+
+### Added
+- The focus log notes whether a terminal app was in front: on macOS,
+  `cogload focus` asks `lsappinfo` and adds `"front": true` or `false`,
+  never which app. A minute when the Claude Code window lost the focus is
+  logged as `out` when a terminal app was in front, since Rex reports a
+  blurred window after every app switch. Plugin 0.22.0. (#281, #341)
+
+### Changed
+- The plugin's toasts stay 10 s instead of 4. Plugin 0.22.0. (#338)
+
+### Fixed
+- Ctrl-C right as `cogload card` starts drawing no longer leaves a page in
+  the temporary directory. (#343, #344)
+
 ## [0.25.1] - 2026-12-05
 
 ### Changed

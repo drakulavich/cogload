@@ -1,7 +1,7 @@
 {
   "name": "cognitive-load",
   "displayName": "Cognitive Load",
-  "version": "0.21.1",
+  "version": "0.22.0",
   "description": "Wellbeing for Claude Code: a ten-minute rest that holds your prompts, active hours, and a toast when sessions or decisions pile up.",
   "author": {
     "name": "Anton Yakutovich",
