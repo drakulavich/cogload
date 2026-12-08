@@ -16,6 +16,7 @@ const LEVELS = ["Calm", "Warming", "Heating", "Fried"] as const;
 const COLOR: Record<Level, string> = { Calm: "success", Warming: "warning", Heating: "#ff8700", Fried: "red" };
 const CLOCK_SKEW_MS = 60_000;
 const TOAST_GAP_MS = 2100;
+const TOAST_MS = 10_000;
 const HELD: readonly string[] = ["composer", "bridge"];
 const HOUR_MS = 60 * 60_000;
 const REPEAT_MS = 20 * 60_000;
@@ -130,8 +131,8 @@ const toast = async ($: EngineInterface, text: string) => {
     at = Math.max(now, last + TOAST_GAP_MS);
     return at;
   });
-  if (at === now) $.ui.toast(text);
-  else $.clock.after(at - now, () => $.ui.toast(text));
+  if (at === now) $.ui.toast(text, { timeoutMs: TOAST_MS });
+  else $.clock.after(at - now, () => $.ui.toast(text, { timeoutMs: TOAST_MS }));
 };
 
 const alert = async ($: EngineInterface, text: string) => {
