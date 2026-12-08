@@ -69,6 +69,7 @@ let focus: string | undefined = "blurred";
 let paths: (string | undefined)[] = [];
 let sent: string[] = [];
 let notes: string[] = [];
+let toastTimeouts: (number | undefined)[] = [];
 let notifyDeny: string | undefined;
 // What the engine answers the plugin's next own prompt with, in place of entering it.
 let refusals: (string | Error)[] = [];
@@ -102,6 +103,7 @@ const engine = (
   paths = [];
   sent = [];
   notes = [];
+  toastTimeouts = [];
   notifyDeny = undefined;
   refusals = [];
   turns = 0;
@@ -152,6 +154,7 @@ const engine = (
   });
   on("ui.toast", (_$, e) => {
     toasts.push(e.text);
+    toastTimeouts.push(e.timeoutMs);
     return { value: undefined };
   });
   on("session.start", () => ({ cwd: "/" }));
@@ -1474,6 +1477,14 @@ describe("decisions this hour", () => {
     expect(toasts).toEqual([DECIDED(12)]);
     await clock.advance(2_100);
     expect(toasts).toEqual([DECIDED(12), SESSIONS_4]);
+  });
+
+  test("a toast shown at once and one held for the gap each stay 10 s", async ($, on) => {
+    setup(on, [live(FRI_4, { decisions: 12 })]);
+    await start($);
+    await typed($, "plan");
+    await clock.advance(4_100);
+    expect(toastTimeouts).toEqual([10_000, 10_000]);
   });
 
   test("a prompt at four sessions and 11 decisions, then a reading of 12 a minute later, toasts the decisions", async ($, on) => {
