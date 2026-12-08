@@ -15,6 +15,7 @@ jobs:
       contents: read
       pull-requests: write
       checks: write
+      id-token: write # GitHub OIDC for Flakiness.io
     steps:
       - if: github.event_name == 'pull_request'
         uses: drakulavich/bite-the-diff@v1.2.1
@@ -32,6 +33,10 @@ jobs:
       - run: bun tests/fixtures/busy-week.ts && git status --porcelain -- tests/fixtures/busy-week | (! grep .)
       - run: npm install -g @anthropic-ai/claude-code
       - run: claude plugin validate . && claude plugin validate plugin && claude plugin test plugin
-      - run: bun run test
+      - run: bun run test --reporter=junit --reporter-outfile=junit.xml
         env:
           COGLOAD_REQUIRE_WEBVIEW: "1"
+      - name: Upload to Flakiness.io
+        if: ${{ always() && hashFiles('junit.xml') != '' }}
+        continue-on-error: true
+        run: bunx @flakiness/junit-xml@1.4.0 junit.xml --category bun --flakiness-project Laputa/cogload
