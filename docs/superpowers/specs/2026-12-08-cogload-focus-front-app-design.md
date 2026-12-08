@@ -22,7 +22,10 @@ the owner's terminal since this week, sends a report only when focus changes
 changes"), so a session started in Rex stays `unknown` until the owner
 switches panes or windows. Measured on 2026-12-08 with the screen locked: a
 Claude Code session in Rex read `unknown` for 19 of 19 seconds, one in
-agterm `blurred` for 19 of 19.
+agterm `blurred` for 19 of 19. With the screen unlocked, Rex 1.0.1 sent no
+report when it left the front, and sent `out` when it came back: a Claude
+Code session read `blurred` with Rex in front until the owner switched panes
+([measurements](https://github.com/drakulavich/cogload/issues/281#issuecomment-7519758819)).
 
 #281 needs one answer per minute: was the person at a terminal. Which pane
 had the focus does not matter, since a streak counts the person's actions in
@@ -44,7 +47,8 @@ After this change:
    does today.
 3. The plugin's minute tick, still only with `focusLog` on, runs
    `focus out` for `blurred` instead of nothing, so cogload can check the
-   app in front in that minute too.
+   app in front in that minute too. In Rex that is every minute after an
+   app switch until the next pane change.
 4. Lines written before this change keep their shape (no `front`), and the
    script on #281 reads both. After a week both signals are on the same
    minutes, and #281 says whether they agree where the engine knew the
