@@ -30,7 +30,7 @@
     "focusLog": {
       "type": "boolean",
       "title": "Focus log",
-      "description": "Write each minute a Claude Code window has the focus to ~/.claude/cogload/focus.jsonl, the time only, for issue #281. Off unless you turn it on.",
+      "description": "Write to ~/.claude/cogload/focus.jsonl, each minute, whether this Claude Code window has the focus and whether a terminal app is in front (never which one), for issue #281. Off unless you turn it on.",
       "default": false
     }
   }
