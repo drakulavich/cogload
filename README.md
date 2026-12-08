@@ -122,7 +122,7 @@ It also makes you rest. After 40 minutes of work without a ten-minute gap, or in
 
 ## Privacy
 
-cogload reads `~/.claude/projects` on your machine and sends nothing anywhere. It keeps, writes and prints no message text, prompt length, file path or session title: what survives from a transcript is timestamps, session ids, event kinds and token counts. The plugin writes one piece of text to disk, the reason you give for a skip, and has cogload log the time of each rest's start and each skip, with no reason, and, only if you turn on `focusLog` in `/config`, each minute a Claude Code window has the focus, and holds a prompt it delays in memory until the rest is over. When a rest you pressed Enter in ends, it reads the prompt box once to send it. [The reference](docs/reference.md#privacy) lists every file cogload and the plugin write, and [PRIVACY.md](PRIVACY.md) is the privacy policy.
+cogload reads `~/.claude/projects` on your machine and sends nothing anywhere. It keeps, writes and prints no message text, prompt length, file path or session title: what survives from a transcript is timestamps, session ids, event kinds and token counts. The plugin writes one piece of text to disk, the reason you give for a skip, and has cogload log the time of each rest's start and each skip, with no reason, and, only if you turn on `focusLog` in `/config`, each minute a Claude Code window has the focus and whether a terminal app is in front, never which one, and holds a prompt it delays in memory until the rest is over. When a rest you pressed Enter in ends, it reads the prompt box once to send it. [The reference](docs/reference.md#privacy) lists every file cogload and the plugin write, and [PRIVACY.md](PRIVACY.md) is the privacy policy.
 
 ## More
 

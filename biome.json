@@ -29,7 +29,7 @@
   },
   "overrides": [
     {
-      "includes": ["src/**/*.ts", "!src/lib/card/image.io.ts"],
+      "includes": ["src/**/*.ts", "!src/lib/card/image.io.ts", "!src/lib/rests/front.io.ts"],
       "plugins": ["./lint/no-bun-spawn.grit"]
     },
     {

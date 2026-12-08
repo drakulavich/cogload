@@ -144,7 +144,7 @@ export function openCard(path: string): void {
   startInBackground([process.platform === "darwin" ? "open" : "xdg-open", resolve(path)]);
 }
 
-// The only place src/ starts another program; lint/no-bun-spawn.grit bans Bun.spawn
+// The only place src/ starts a program that outlives cogload; lint/no-bun-spawn.grit bans Bun.spawn
 // elsewhere. `sh … &` with SIGHUP ignored: a detached Bun.spawn child, or one in a
 // terminal cogload leads, dies with cogload. A program that fails to start is ignored.
 function startInBackground(command: string[]): void {

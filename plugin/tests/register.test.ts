@@ -2531,11 +2531,11 @@ describe("focus log", () => {
     });
   }
 
-  test("a minute with the window blurred runs no cogload focus", ON, async ($, on) => {
+  test("a minute with the window blurred runs cogload focus out", ON, async ($, on) => {
     engine(on, [read(CALM_20), read(CALM_20)], [], [], { welcomed: true });
     await start($);
     await clock.advance(60_000);
-    expect(focusRuns()).toEqual([]);
+    expect(focusRuns()).toEqual([["cogload", "focus", "out", "--at", iso(NOW + 60_000)]]);
     expect(runCount).toBe(2);
   });
 
