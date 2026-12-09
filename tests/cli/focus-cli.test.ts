@@ -15,16 +15,21 @@ const tempDir = async (): Promise<string> => {
 };
 
 const ASN = "ASN:0x0-0x2a:";
-// A stub lsappinfo first on PATH: `front` names ASN, and `info -only bundleID ASN` prints the line
-// macOS 27 prints; with no bundle ID it exits 1, as a failing lsappinfo does.
-async function stubPath(bundle: string | null): Promise<string> {
+// A stub lsappinfo first on PATH: `front` names ASN, and `info -only bundleID ASN` prints the lines
+// macOS 27.2.1 or 26.7.3 prints; with no bundle ID it exits 1, as a failing lsappinfo does.
+const INFO = {
+  27: (bundle: string) => `'[ NULL ]  ${ASN} (in front) ' '    bundleID="${bundle}"'`,
+  26: (bundle: string) => `'"CFBundleIdentifier"="${bundle}"'`,
+};
+type MacOS = keyof typeof INFO;
+async function stubPath(bundle: string | null, macos: MacOS): Promise<string> {
   const dir = await tempDir();
   const body =
     bundle === null
       ? "exit 1"
       : [
           `if [ "$*" = front ]; then echo '${ASN}'; exit 0; fi`,
-          `if [ "$*" = 'info -only bundleID ${ASN}' ]; then printf '%s\\n' '[ NULL ]  ${ASN} (in front) ' '    bundleID="${bundle}"'; exit 0; fi`,
+          `if [ "$*" = 'info -only bundleID ${ASN}' ]; then printf '%s\\n' ${INFO[macos](bundle)}; exit 0; fi`,
           "exit 1",
         ].join("\n");
   await writeFile(join(dir, "lsappinfo"), `#!/bin/sh\n${body}\n`);
@@ -32,11 +37,11 @@ async function stubPath(bundle: string | null): Promise<string> {
   return `${dir}:${process.env.PATH}`;
 }
 
-async function cli(home: string, args: string[], bundle: string | null = null): Promise<{ code: number; out: string; err: string }> {
+async function cli(home: string, args: string[], bundle: string | null = null, macos: MacOS = 27): Promise<{ code: number; out: string; err: string }> {
   const p = Bun.spawn([process.execPath, CLI, ...args], {
     stdout: "pipe",
     stderr: "pipe",
-    env: { ...process.env, TZ: "UTC", NO_COLOR: "1", HOME: home, PATH: await stubPath(bundle) },
+    env: { ...process.env, TZ: "UTC", NO_COLOR: "1", HOME: home, PATH: await stubPath(bundle, macos) },
   });
   const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
   return { code, out, err };
@@ -60,6 +65,13 @@ describe("cogload focus", () => {
   test("with Rex in front, out writes a line with front true", async () => {
     const home = await tempDir();
     const r = await cli(home, ["focus", "out", "--at", "2026-12-03T10:00:00Z"], "com.superlogical.rex");
+    expect(r).toEqual({ code: 0, out: "", err: "" });
+    expect(await readFile(logPath(home), "utf8")).toBe('{"at":"2026-12-03T10:00:00.000Z","focus":"out","front":true}\n');
+  });
+
+  test("on macOS 26, with Rex in front, out writes a line with front true", async () => {
+    const home = await tempDir();
+    const r = await cli(home, ["focus", "out", "--at", "2026-12-03T10:00:00Z"], "com.superlogical.rex", 26);
     expect(r).toEqual({ code: 0, out: "", err: "" });
     expect(await readFile(logPath(home), "utf8")).toBe('{"at":"2026-12-03T10:00:00.000Z","focus":"out","front":true}\n');
   });

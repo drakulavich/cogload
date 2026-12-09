@@ -16,6 +16,6 @@ async function lsappinfo(args: string[]): Promise<string | null> {
 export async function terminalInFront(): Promise<boolean | null> {
   const asn = (await lsappinfo(["front"]))?.trim();
   if (!asn) return null;
-  const bundle = (await lsappinfo(["info", "-only", "bundleID", asn]))?.match(/bundleID="([^"]+)"/)?.[1];
+  const bundle = (await lsappinfo(["info", "-only", "bundleID", asn]))?.match(/(?:bundleID|"CFBundleIdentifier")="([^"]+)"/)?.[1];
   return bundle === undefined ? null : TERMINALS.has(bundle);
 }
