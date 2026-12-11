@@ -1,6 +1,6 @@
 {
   "name": "@drakulavich/cogload",
-  "version": "0.26.0",
+  "version": "0.26.1",
   "description": "Wellbeing for Claude Code. The Claude apps have break reminders, quiet hours and a monthly recap; cogload brings them to Claude Code: a ten-minute rest that holds your prompts, active hours, a two-week card, and every hour scored 0 to 100 from the transcripts on your disk. Nothing leaves your machine.",
   "license": "MIT",
   "author": "Anton Yakutovich",

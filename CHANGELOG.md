@@ -5,6 +5,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.26.1] - 2026-12-11
+
+### Fixed
+- On macOS 26 the focus log notes a terminal app in front too: there
+  `lsappinfo` prints the bundle ID as `"CFBundleIdentifier"="…"`, which
+  `cogload focus` did not read, so lines had no `front` and `out`
+  minutes were dropped. (#281, #351)
+- The plugin's Focus log setting says it also notes whether a terminal app
+  is in front. Plugin 0.22.1. (#350)
+
 ## [0.26.0] - 2026-12-08
 
 ### Added
