@@ -109,11 +109,9 @@ compare.
   3. Friday 20:00 and Monday 07:00 show `off hours since 18:00`; Monday 11:00
      shows no off part and raises no toast.
   4. `22:00`–`06:00`: Saturday 05:00 is active; Saturday 07:00 raises the
-     weekend toast, also after a toast on Saturday at 05:30; Saturday 23:00
-     shows `weekend`.
+     weekend toast; Saturday 23:00 shows `weekend`.
   5. Both hours `off`: Saturday 11:00 raises the toast and adds one to
      `offHoursPrompts.typed`, `/cogload` prints the `After hours this week`
      line, and Friday 23:00 does none of the three.
-  6. A rest running on Saturday keeps `rest until` in the band.
 - README, `plugin/README.md`, `docs/reference.md` and `PRIVACY.md` name
   `weekendsOff` wherever they describe active hours.
