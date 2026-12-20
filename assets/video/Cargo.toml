@@ -1,0 +1,14 @@
+[package]
+name = "video"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+fframes = { version = "=1.5.0", features = ["compile-time-svgtree", "cli", "h264", "libav-agree-gpl"] }
+fframes_skia_renderer = { version = "=1.5.0", features = ["metal"] }
+fframes_native_player = { version = "=1.5.0", default-features = false, features = ["metal", "audio"] }
+
+[profile.release]
+incremental = true
+codegen-units = 16

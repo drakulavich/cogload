@@ -41,10 +41,12 @@ test("one bin ships: cogload, without the zapara alias (#113)", async () => {
 });
 
 test("tests, docs, scripts, CI and media do not", () => {
-  const leaked = paths.filter((p) => /^(tests|docs|scripts|\.github)\//.test(p) || p.endsWith(".test.ts"));
+  const leaked = paths.filter((p) => /^(tests|docs|scripts|\.github|assets\/video)\//.test(p) || p.endsWith(".test.ts"));
   expect(leaked).toEqual([]);
   expect(paths).not.toContain("assets/demo.mp4");
   expect(paths).not.toContain("assets/demo.webp");
+  expect(paths).not.toContain("assets/promo.mp4");
+  expect(paths).not.toContain("assets/promo.webp");
   expect(paths).not.toContain("assets/card.png");
   expect(paths).not.toContain("bun.lock");
 });
