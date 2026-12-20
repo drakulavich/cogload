@@ -6,3 +6,30 @@ printWidth = 160
 
 [test]
 preload = ["./tests/helpers/no-color.ts"]
+
+[lint]
+typeAware = true
+maxWarnings = 0
+
+[lint.rules]
+no-control-regex = "off"
+no-empty = ["warn", { allowEmptyCatch = true }]
+# A cause would carry the path that the new message leaves out.
+preserve-caught-error = "off"
+
+# CI has no Claude Code types, so there the plugin's engine is `any`.
+[[lint.overrides]]
+files = ["plugin/**", "tests/**"]
+
+[lint.overrides.rules]
+"@typescript-eslint/no-redundant-type-constituents" = "off"
+"@typescript-eslint/no-unsafe-argument" = "off"
+"@typescript-eslint/no-unsafe-assignment" = "off"
+"@typescript-eslint/no-unsafe-call" = "off"
+"@typescript-eslint/no-unsafe-member-access" = "off"
+"@typescript-eslint/no-unsafe-return" = "off"
+
+# bun-types gives `.rejects` matchers the type void, though they need the await.
+[[lint.overrides]]
+files = ["tests/**"]
+rules = { "@typescript-eslint/await-thenable" = "off" }

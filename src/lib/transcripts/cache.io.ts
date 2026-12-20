@@ -75,7 +75,7 @@ function decode(blob: Uint8Array): Event[] | null {
       if (!Array.isArray(r) || r.length < 3 || r.length > 5) return null;
       const [ts, kind, i, tokens, bg] = r as unknown[];
       if (typeof ts !== "number" || typeof kind !== "string" || !Object.hasOwn(KINDS, kind) || typeof i !== "number" || sessions[i] === undefined) return null;
-      const e: Event = { ts, sessionId: sessions[i] as string, kind: kind as EventKind };
+      const e: Event = { ts, sessionId: sessions[i], kind: kind as EventKind };
       if (r.length === 5) {
         if (bg !== 1) return null;
         e.bg = true;

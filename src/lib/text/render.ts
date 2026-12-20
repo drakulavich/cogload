@@ -1,4 +1,4 @@
-import { formatCount, plural } from "./format.ts";
+import { plural } from "./format.ts";
 import { levelOf, overOf, type Trend } from "../metrics/index.ts";
 import type { Day, HourBucket, Level, Part } from "../types.ts";
 

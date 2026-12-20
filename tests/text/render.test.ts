@@ -123,7 +123,7 @@ describe("week grid", () => {
   test("the totals line uses the singular for exactly one", async () => {
     const one = await reportDays([transcript([prompt("2026-09-14T13:00:00.000Z", "aaaaaaaa-1111-4111-8111-111111111111")])], { to: "2026-09-14", days: 1 });
     const totals = renderWeek(one, false).split("\n")[4]!;
-    expect(totals).toMatch(/ active   1 prompt   0 reports   0 decisions   1 session at once$/);
+    expect(totals).toMatch(/ active {3}1 prompt {3}0 reports {3}0 decisions {3}1 session at once$/);
   });
 
   test("the totals line compacts counts from 10 000 up", async () => {

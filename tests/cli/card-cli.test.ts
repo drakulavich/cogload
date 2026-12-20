@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cardData, cardHtml, loadAssets } from "../../src/lib/card/index.ts";
 import { report } from "../../src/lib/report/index.ts";
-import { CLI, cwd, downloads, files, home, projects, run, runOn, runWith, useCardCli } from "../helpers/card-cli.ts";
+import { cwd, downloads, files, home, projects, run, runOn, runWith, useCardCli } from "../helpers/card-cli.ts";
 import { prompt, writeTree } from "../helpers/transcript.ts";
 import { WEBVIEW_TEST_TIMEOUT, webviewMissing } from "../helpers/webview.ts";
 
