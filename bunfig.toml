@@ -17,7 +17,7 @@ no-empty = ["warn", { allowEmptyCatch = true }]
 # A cause would carry the path that the new message leaves out.
 preserve-caught-error = "off"
 
-# CI has no Claude Code types, so there the plugin's engine is `any`.
+# Untyped here: the plugin's engine in CI, which has no Claude Code types, and parsed JSON in tests.
 [[lint.overrides]]
 files = ["plugin/**", "tests/**"]
 
