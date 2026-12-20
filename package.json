@@ -45,7 +45,7 @@
     "test": "TZ=UTC bun test --randomize --parallel ./tests",
     "typecheck": "bun --check && bun scripts/typecheck-plugin.ts",
     "fmt": "bun fmt",
-    "lint": "bun fmt --check && bun lint --no-script && knip --include files,exports,types,cycles",
+    "lint": "bun fmt --check && bun lint --no-script && knip --include files,exports,types,cycles,dependencies",
     "check": "bun run typecheck && bun run lint && bun run test"
   },
   "devDependencies": {
