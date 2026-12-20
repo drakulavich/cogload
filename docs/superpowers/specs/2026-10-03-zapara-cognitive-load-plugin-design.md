@@ -138,9 +138,9 @@ without the behaviour it pins (CLAUDE.md, #69):
 
 Checks:
 
-- `plugin/` is excluded from the root `tsconfig.json` and from Knip: its types
-  are the engine's `claude-code` module, which Bun does not have. Biome lints
-  it with the rest.
+- `plugin/` is excluded from the root `tsconfig.json`: its types are the engine's
+  `claude-code` module, which Bun does not have. `bun lint` and Knip check it
+  with the rest.
 - `ci.yml` gets a step that installs Claude Code and runs
   `claude plugin validate plugin` and `claude plugin test plugin`.
   `bun run check` does not run them, so it still passes on a machine without

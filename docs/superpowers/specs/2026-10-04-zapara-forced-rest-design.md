@@ -96,7 +96,7 @@ overrides: { at: number; reason: string }[]  // older than 14 days dropped on ea
 ```
 claude plugin validate plugin     # manifest, hooks, $.state/$.store keys
 claude plugin test plugin         # plugin/tests/*.test.ts against the engine
-bun run check                     # cogload: typecheck, biome + knip, tests (TZ=UTC)
+bun run check                     # cogload: typecheck, bun lint + knip, tests (TZ=UTC)
 claude --plugin-dir plugin --debug-file /tmp/cl/debug.log   # user scenarios, in tmux
 ```
 
