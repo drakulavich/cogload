@@ -340,12 +340,12 @@ everything up to `asOf` and nothing after. Fixture tests feed it directly with
 in-memory transcripts and get the statistics back without touching the disk;
 the CLI tests and the report test cover the shell.
 
-`bun run lint` holds the rules, as part of `bun run check`. Biome
-(`biome.json`) fails a pure file that imports `node:` or `bun:` or names
+`bun run lint` holds the rules, as part of `bun run check`. `bun lint`
+(`bunfig.toml`) fails a pure file that imports `node:` or `bun:` or names
 `Bun`, `process` or `Buffer`, an import that reaches into another feature
-past its `index.ts`, a library file that imports the CLI, and any import
-cycle. Knip (`knip.json`) fails a file under `src/` that nothing uses, and an
-export or exported type that nothing imports. The
+past its `index.ts`, and a library file that imports the CLI. Knip
+(`knip.json`) fails a file that nothing uses, an export or exported type
+that nothing imports, and an import cycle, type-only imports aside. The
 current time is a parameter, never `Date.now()` inside the core; that one
 stays a review item.
 Named exports only. No runtime dependencies.

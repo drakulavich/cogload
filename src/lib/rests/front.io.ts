@@ -1,5 +1,5 @@
 // The only module that asks macOS which app is in front, and the one other place src/ runs a
-// program (biome.json exempts it from lint/no-bun-spawn.grit): it waits for lsappinfo to answer.
+// program (bunfig.toml exempts it from the Bun.spawn ban): it waits for lsappinfo to answer.
 const TERMINALS = new Set(["com.superlogical.rex", "com.umputun.agterm", "com.apple.Terminal", "com.googlecode.iterm2", "com.mitchellh.ghostty"]);
 
 async function lsappinfo(args: string[]): Promise<string | null> {

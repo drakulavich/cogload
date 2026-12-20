@@ -73,27 +73,27 @@ them.
 
 ## Checked by machine
 
-`bun run lint` runs Biome and then Knip over `src`, `tests` and `scripts`,
+`bun run lint` runs `bun lint` and then Knip over `src`, `tests`, `scripts`
+and `plugin`,
 and `bun run check` runs it between the typecheck and the tests, as CI does.
 Neither tool uses the TypeScript compiler API, which TypeScript 7.0 does not
 ship. Each rule carries a `message` written for the agent that breaks it:
 what the rule protects and where the code should go instead.
 
-### Biome
+### bun lint
 
-`biome.json` turns off every rule except these, with `overrides` choosing
-the files each one applies to:
+`bunfig.toml` adds these rules to Bun's defaults, with `[[lint.overrides]]`
+choosing the files each one applies to:
 
 | rule | in | forbids | message says |
 |---|---|---|---|
-| `noNodejsModules` | pure files | `node:` imports | pure code takes data as arguments; move the I/O into a `*.io.ts` file |
-| `noRestrictedGlobals` | pure files | `Bun`, `process`, `Buffer` | the same |
-| `noRestrictedImports` | pure files | `bun` and `bun:*` imports | the same |
-| `noRestrictedImports` | `src/lib/` | `../<feature>/<file>.ts` other than `index.ts` | another feature is reached through its `index.ts` |
-| `noRestrictedImports` | `src/lib/` | anything under `cli/` | the library never depends on the CLI |
-| `noRestrictedImports` | `src/cli/` | `../lib/<feature>/<file>.ts` other than `index.ts` | import the feature's `index.ts`, and export from it what the CLI needs |
-| `noRestrictedImports` | `tests/`, `scripts/` | `src/lib/<feature>/<file>.ts` other than `index.ts` | tests and scripts use a feature's `index.ts` like any caller |
-| `noImportCycles` | everywhere, type-only imports included | a cycle | break it by moving the shared piece down, usually into `lib/types.ts` |
+| `import/no-nodejs-modules` | pure files | `node:`, `bun` and `bun:*` imports | Bun's own text |
+| `no-restricted-globals` | pure files | `Bun`, `process`, `Buffer` | pure code takes data as arguments; move the I/O into a `*.io.ts` file |
+| `no-restricted-syntax` | `src/` but two `*.io.ts` files | `Bun.spawn`, `child_process` | start a program through `startInBackground` |
+| `no-restricted-imports` | `src/lib/` | `../<feature>/<file>.ts` other than `index.ts` | another feature is reached through its `index.ts` |
+| `no-restricted-imports` | `src/lib/` | anything under `cli/` | the library never depends on the CLI |
+| `no-restricted-imports` | `src/cli/` | `../lib/<feature>/<file>.ts` other than `index.ts` | import the feature's `index.ts`, and export from it what the CLI needs |
+| `no-restricted-imports` | `tests/`, `scripts/` | `src/lib/<feature>/<file>.ts` other than `index.ts` | tests and scripts use a feature's `index.ts` like any caller |
 
 Pure files are `src/lib/**/*.ts` except `**/*.io.ts`, plus
 `src/cli/args.ts` and `src/cli/timing.ts`. Import patterns match the
@@ -103,12 +103,15 @@ import each other with `./`, and a sibling feature is always `../<feature>/`.
 
 ### Knip
 
-`knip.json` adds the files under `scripts/` to the entry points Knip finds
+`knip.json` adds the files under `scripts/`, the plugin's hook module and
+tests, and two test programs started by path to the entry points Knip finds
 itself (the `bin` from `package.json`, and the test files through its Bun
-plugin), and names the project files (`src/**/*.ts`).
-`knip --include files,exports,types` fails on a file under `src/` that no
-entry point reaches, and on an export or exported type that nothing imports:
-an unused module or export is deleted, not kept.
+plugin), and names the project files.
+`knip --include files,exports,types,cycles` fails on a file that no entry
+point reaches, on an export or exported type that nothing imports (an unused
+module or export is deleted, not kept), and on an import cycle. Neither tool
+reports a cycle made only of `import type`, which does nothing at run time,
+or a dynamic `import()` past a feature's `index.ts`.
 
 ## What else moves
 
@@ -141,7 +144,7 @@ is the only devDependency; that is known and left for a separate change.
   are the same bytes as 0.8.0 over the same projects tree and the same `--to`.
   `cogload status` reads the clock and takes no `--to`, so its tests in
   `tests/cli/` are what holds it.
-- Each Biome rule and the Knip check is shown to fire once:
+- Each `bun lint` rule and the Knip check is shown to fire once:
   the plan makes one throwaway violation per rule, runs the check, and
   records the message.
 
