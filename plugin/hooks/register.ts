@@ -2,7 +2,7 @@ import { atom, read, update } from "claude-code";
 import type { EngineInterface, Register, Timer } from "claude-code";
 
 import type { Level, Status } from "../types";
-import { badOf, type Hours, hoursOf, missingOf, offSince } from "./hours";
+import { badOf, type Hours, hoursOf, isWeekendOff, missingOf, offSince } from "./hours";
 
 const status = atom({ plugin: "cognitive-load", key: "status" } as const, null);
 const lastToast = atom({ plugin: "cognitive-load", key: "lastToast" } as const, 0);
@@ -57,6 +57,7 @@ const lackOf = (options: Readonly<Record<string, unknown>>): string | null => {
   return missing === null ? null : MISSING_BOUND(missing);
 };
 const OFF_HOURS = (end: string) => `Active hours ended at ${end}. Time to stop for today. Change them in /config.`;
+const WEEKEND = "It is the weekend. Time to stop for today. Change it in /config.";
 const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 
 type Override = { at: number; reason: string };
@@ -281,7 +282,7 @@ const warnIfOffHours = async ($: EngineInterface, hours: Hours) => {
   const warnedAt = await $.store.get("offWarnedAt", { isVersioned: true });
   if (typeof warnedAt.value === "number" && warnedAt.value >= since) return;
   if (!(await $.store.set("offWarnedAt", now, { ifVersion: warnedAt.version })).isSet) return;
-  await alert($, OFF_HOURS(hours.end));
+  await alert($, isWeekendOff(hours, now) ? WEEKEND : OFF_HOURS(hours.end));
 };
 
 const countOf = (value: unknown, week: number): OffWeek | null =>
@@ -576,7 +577,9 @@ export const register: Register = (on, options) => {
         until !== null
           ? `rest until ${clockTime(until)} (${Math.ceil((until - now) / 60_000)} min)`
           : off !== null
-            ? `off hours since ${clockTime(off)}`
+            ? isWeekendOff(hours, now)
+              ? "weekend"
+              : `off hours since ${clockTime(off)}`
             : isAhead && s.restAt !== null
               ? `rest at ${clockTime(Date.parse(s.restAt))}`
               : null,

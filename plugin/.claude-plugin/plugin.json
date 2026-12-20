@@ -27,6 +27,12 @@
       "description": "When your working day ends: off, or a local time as HH:MM, such as 18:00. It may be earlier than the start, for hours across midnight.",
       "default": "off"
     },
+    "activeOnWeekends": {
+      "type": "boolean",
+      "title": "Active on weekends",
+      "description": "Whether the active hours hold on Saturday and Sunday too. Set to false, both days are off all day, and the first prompt you type on each shows a toast. It needs active hours set.",
+      "default": true
+    },
     "focusLog": {
       "type": "boolean",
       "title": "Focus log",
