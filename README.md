@@ -11,7 +11,7 @@
 <p align="center"><b>Wellbeing for Claude Code.</b> The Claude apps have break reminders, quiet hours and a monthly recap under Settings › Wellbeing. cogload brings them to Claude Code and adds a score: it reads the transcripts Claude Code already writes on your machine and scores every hour 0–100 from parallel sessions, prompt pace, agent supervision, model output, streak length and late-night work. Nothing leaves the machine, no message text is kept.</p>
 
 <p align="center">
-  <a href="https://github.com/drakulavich/cogload/blob/main/assets/promo.mp4"><img src="https://raw.githubusercontent.com/drakulavich/cogload/main/assets/promo.webp" alt="cogload in 20 seconds: prompts pile up until 01:50, the week appears as an hour-by-hour heatmap with a peak of 87, a ten-minute rest holds the next prompt and then sends it, and the four card characters ask which one you are" width="800"></a>
+  <a href="https://github.com/drakulavich/cogload/blob/main/assets/promo.mp4"><img src="https://raw.githubusercontent.com/drakulavich/cogload/main/assets/promo.webp" alt="cogload in 20 seconds: prompts pile up from 09:05 to 14:40, the week appears as an hour-by-hour heatmap with a peak of 87, a ten-minute rest holds the next prompt and then sends it, and the four card characters ask which one you are" width="800"></a>
 </p>
 
 | In the Claude apps' [Wellbeing settings](https://support.claude.com/en/articles/15672868-set-break-reminders-and-quiet-hours) | In cogload for Claude Code |

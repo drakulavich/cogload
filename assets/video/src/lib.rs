@@ -33,15 +33,15 @@ const MONO_ADVANCE: f32 = 0.6;
 
 /// Each prompt: when it is sent, its text and the clock once it is gone.
 const PROMPTS: [(f32, &str, &str); 9] = [
-    (1.0, "one more prompt", "18:40"),
-    (1.75, "ok, last one", "20:15"),
-    (2.5, "just this one fix", "21:50"),
-    (3.0, "and the tests", "22:45"),
-    (3.25, "one more prompt", "23:30"),
-    (3.5, "last one, really", "00:20"),
-    (3.625, "one more", "00:55"),
-    (3.75, "one more", "01:25"),
-    (3.875, "one more", "01:50"),
+    (1.0, "one more prompt", "09:40"),
+    (1.75, "ok, last one", "10:30"),
+    (2.5, "just this one fix", "11:15"),
+    (3.0, "and the tests", "12:00"),
+    (3.25, "one more prompt", "12:35"),
+    (3.5, "last one, really", "13:10"),
+    (3.625, "one more", "13:45"),
+    (3.75, "one more", "14:15"),
+    (3.875, "one more", "14:40"),
 ];
 
 /// The week of `tests/fixtures/busy-week`, as `cogload` prints it.
@@ -310,7 +310,7 @@ impl<'m, const W: usize, const H: usize> Promo<'m, W, H> {
                 CAST_AT - 0.2,
                 CAST_AT + 0.35,
                 l.cx,
-                l.cast_y - l.cast_h * 1.45,
+                l.cast_y - l.cast_h * if Self::TALL { 1.68 } else { 1.48 },
                 small,
             ),
             (END_AT - 0.1, END_AT + 0.45, logo.0, logo.1, l.logo * 0.16),
@@ -373,7 +373,7 @@ impl<'m, const W: usize, const H: usize> Promo<'m, W, H> {
             &p.1[..n.min(p.1.len())]
         });
         let clock = if sent == 0 {
-            "18:05"
+            "09:05"
         } else {
             PROMPTS[sent - 1].2
         };
@@ -382,13 +382,12 @@ impl<'m, const W: usize, const H: usize> Promo<'m, W, H> {
         } else {
             1. - seg(t, PROMPTS[sent - 1].0, PROMPTS[sent - 1].0 + 0.2)
         };
-        let (band, color) = match sent {
-            0 | 1 => ("Calm", CALM),
-            2 | 3 => ("Warming", WARM),
-            4 | 5 => ("Heating · 4 sessions", HEAT),
-            _ => ("Fried · 6 sessions", FRIED),
+        let color = match sent {
+            0 | 1 => CALM,
+            2 | 3 => WARM,
+            4 | 5 => HEAT,
+            _ => FRIED,
         };
-        let (bx, by) = self.band(l.box_y);
         let target = self.cell(PEAK.0, PEAK.1);
         let away = in_out(seg(t, GRID_AT, GRID_AT + 0.45));
         let shake = (sent as f32 - 3.).max(0.) * 1.6 * (t * 71.).sin() * (1. - away);
@@ -400,7 +399,6 @@ impl<'m, const W: usize, const H: usize> Promo<'m, W, H> {
                         fill={hex(blend([245., 245., 247.], color, 0.25 + 0.75 * hit))} letter-spacing={-l.clock * 0.04}
                         transform={zoom(l.cx, l.clock_y - l.clock * 0.35, 1. + 0.05 * hit)}>{clock}</text>
                     {lines}
-                    <text x={bx + l.mono * 0.75} y={by + l.mono * 0.28} font-family={MONO} font-size={l.mono * 0.8} font-weight="500" fill={hex(color)}>{band}</text>
                     {prompt_box(l, l.box_y, typed.to_owned(), INK, true, edge)}
                 </g>
             </g>
@@ -492,17 +490,11 @@ impl<'m, const W: usize, const H: usize> Promo<'m, W, H> {
         } else {
             (l.grid.0, 960., "start")
         };
-        let level = match count as u32 {
-            0..30 => "calm",
-            30..60 => "warming",
-            60..85 => "heating",
-            _ => "fried",
-        };
-        let color = match count as u32 {
-            0..30 => CALM,
-            30..60 => WARM,
-            60..85 => HEAT,
-            _ => FRIED,
+        let (level, color) = match count as u32 {
+            0..30 => ("calm", CALM),
+            30..60 => ("warming", WARM),
+            60..85 => ("heating", HEAT),
+            _ => ("fried", FRIED),
         };
         let shown = window(t, GRID_AT + 0.9, REST_AT - 0.25);
         let score = fframes::svgr!(<text x={nx} y={ny} text-anchor={anchor} opacity={shown} font-family={MONO} font-weight="500"
@@ -536,9 +528,8 @@ impl<'m, const W: usize, const H: usize> Promo<'m, W, H> {
         let burst = out(seg(t, SEND_AT, SEND_AT + 0.7));
         let secs = (600. * left).round() as u32;
         let phrases = [
-            ("Stand up and stretch.", 9.2, 10.3),
-            ("Water, then a window.", 10.3, 11.4),
-            ("The code will wait.", 11.4, 12.1),
+            ("Stand up and stretch.", 9.0, 10.6),
+            ("The code will wait.", 10.6, 12.1),
         ];
         let phrase = phrases.iter().find(|p| t >= p.1 && t < p.2).map(|p| {
             fframes::svgr!(<text x={l.cx} y={l.rest_y + l.title * 0.85} text-anchor="middle" font-family={SANS} font-weight="400"
@@ -565,11 +556,11 @@ impl<'m, const W: usize, const H: usize> Promo<'m, W, H> {
             ctx,
             t,
             Line {
-                text: "Then your prompt goes.",
+                text: "Then your prompt sends itself.",
                 x: l.cx,
                 y: sent_y - l.title * 0.9,
-                size: l.title * if Self::TALL { 0.88 } else { 1. },
-                at: SEND_AT + 0.3,
+                size: l.title * if Self::TALL { 0.75 } else { 1. },
+                at: SEND_AT + 0.2,
                 until: CAST_AT,
                 gap: 0.08,
                 centered: true,
@@ -588,7 +579,7 @@ impl<'m, const W: usize, const H: usize> Promo<'m, W, H> {
         ));
         let tag = waiting.then(|| {
             let (x, y) = self.band(l.rest_box_y);
-            fframes::svgr!(<text x={x - l.mono * 0.3} y={y + l.mono * 0.28} font-family={MONO} font-size={l.mono * 0.8} font-weight="500" fill={hex(color)}>"queued for 02:00"</text>)
+            fframes::svgr!(<text x={x - l.mono * 0.3} y={y + l.mono * 0.28} font-family={MONO} font-size={l.mono * 0.8} font-weight="500" fill={hex(color)}>"queued for 14:50"</text>)
         });
         let fly = (!waiting).then(|| {
             let p = pop(t, SEND_AT + 0.15).min(1.08);
@@ -684,16 +675,39 @@ impl<'m, const W: usize, const H: usize> Promo<'m, W, H> {
             ctx,
             t,
             Line {
-                text: "Which one are you?",
+                text: if Self::TALL {
+                    "which one are you?"
+                } else {
+                    "Your last 14 days: which one are you?"
+                },
                 x: l.cx,
                 y: l.cast_y - l.cast_h * if Self::TALL { 1.18 } else { 1.22 },
-                size: l.title,
-                at: CAST_AT + 0.1,
+                size: if Self::TALL { l.title } else { 80. },
+                at: CAST_AT + if Self::TALL { 0.3 } else { 0.05 },
                 until: END_AT,
                 gap: 0.08,
                 centered: true,
             },
         );
+        let days = if Self::TALL {
+            line(
+                frame,
+                ctx,
+                t,
+                Line {
+                    text: "Your last 14 days:",
+                    x: l.cx,
+                    y: l.cast_y - l.cast_h * 1.4,
+                    size: l.title,
+                    at: CAST_AT + 0.05,
+                    until: END_AT,
+                    gap: 0.06,
+                    centered: true,
+                },
+            )
+        } else {
+            None
+        };
         let word = pop(t, END_AT + 0.15);
         let command = out(seg(t, END_AT + 0.5, END_AT + 0.85));
         let (cw, cs) = if Self::TALL {
@@ -713,10 +727,10 @@ impl<'m, const W: usize, const H: usize> Promo<'m, W, H> {
                     <text x={l.cx} y={cy + cs * 0.35} text-anchor="middle" font-family={MONO} font-weight="500" font-size={cs} fill={INK}>"bunx @drakulavich/cogload@latest card"</text>
                 </g>
                 <text x={l.cx} y={cy + 108.} text-anchor="middle" font-family={SANS} font-weight="400" font-size="34" fill={MUTED}
-                    opacity={out(seg(t, END_AT + 0.9, END_AT + 1.2))}>"Nothing leaves your machine."</text>
+                    opacity={out(seg(t, END_AT + 0.9, END_AT + 1.2))}>"Want the rest too? Install the plugin."</text>
             </g>)
         });
-        Some(fframes::svgr!(<g>{people}{question}{end}</g>))
+        Some(fframes::svgr!(<g>{people}{days}{question}{end}</g>))
     }
 }
 
