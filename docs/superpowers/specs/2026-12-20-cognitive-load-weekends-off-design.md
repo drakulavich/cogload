@@ -88,7 +88,7 @@ The band's `next` slot reads `weekend` where a weekday reads
 | Only the window check changes; the period starts at the last `activeUntil` | Friday evening's toast uses up Saturday's: on up to 21 of the 23 days above a prompt had already gone out after 18:00 the day before or before 09:00 that day |
 | It starts at the skipped window's start, 09:00 | two toasts on one weekend day, before and after 18:00 |
 | The whole weekend is one period | Friday evening's toast silences both days |
-| **Each day is its own period, from midnight** | a prompt at 23:50 on Friday and one at 00:10 raise a toast each |
+| **Each day is its own period, from where it starts (see Times)** | with `09:00`–`18:00`, a prompt at 23:50 on Friday and one at 00:10 raise a toast each |
 
 No new store key, and `offWarnedAt` stays a number. A session started before
 the update ignores the setting. No change to the CLI. No text is kept.
