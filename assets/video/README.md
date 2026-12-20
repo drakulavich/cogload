@@ -7,7 +7,7 @@ Needs Rust 1.100 and, on macOS, `brew install pkg-config ffmpeg x264 x265 opus n
 ```bash
 cargo run --release -- preview                                   # watch it
 cargo run --release -- render -o ../promo.mp4                    # 1920x1080
-cargo run --release -- --tall render -o ../promo-tall.mp4        # 1080x1920, for social networks
+cargo run --release -- --tall render -o ~/Downloads/promo-tall.mp4  # 1080x1920, for social networks; not in git
 ```
 
 The README's WebP is made from `promo.mp4` as in step 2 of `assets/demo.tape`, at 800 pixels wide.

@@ -1001,15 +1001,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "fframes-dylib"
-version = "1.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f72de74ca85bbf1bf17011f0a6fdd65229f83be68183c077d8499221fc56211f"
-dependencies = [
- "fframes",
-]
-
-[[package]]
 name = "fframes-media"
 version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3764,7 +3755,6 @@ name = "video"
 version = "0.1.0"
 dependencies = [
  "fframes",
- "fframes-dylib",
  "fframes_native_player",
  "fframes_skia_renderer",
 ]
