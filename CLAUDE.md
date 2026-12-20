@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 This file holds only what an agent got wrong here and no check catches yet.
-`bun run check` (typecheck, Biome, Knip, tests) enforces the layout, the pure
+`bun run check` (typecheck, Bun lint, Biome, Knip, tests) enforces the layout, the pure
 core and how tests import, and its messages say where code goes. When a check
 starts catching a line below, delete the line. If something here surprises or
 confuses you, add one line under Surprises. The design is in

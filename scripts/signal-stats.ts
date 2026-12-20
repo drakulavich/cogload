@@ -166,7 +166,9 @@ type Shape = {
 const field = (v: unknown): string | null => (v === undefined || v === null ? null : JSON.stringify(v).slice(0, 40));
 const firstText = (c: unknown): string | null => {
   if (typeof c === "string") return c;
-  if (Array.isArray(c)) for (const b of c) if (typeof b === "object" && b !== null && b.type === "text" && typeof b.text === "string") return b.text;
+  if (Array.isArray(c))
+    for (const b of c as { type?: unknown; text?: unknown }[])
+      if (typeof b === "object" && b !== null && b.type === "text" && typeof b.text === "string") return b.text;
   return null;
 };
 
