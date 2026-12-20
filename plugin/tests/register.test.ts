@@ -2551,6 +2551,7 @@ describe("active hours", () => {
     const { stops, store } = await setupAt($, on, 19, 11);
     await plan($);
     expect(stops()).toEqual([WEEKEND]);
+    expect(notes).toEqual([WEEKEND]);
     expect(await band($)).toBe("● Calm · weekend · active for 6h00");
     expect(store.offHoursPrompts).toEqual({ week: at(14, 0), typed: 1, remote: 0 });
   });
@@ -2565,6 +2566,7 @@ describe("active hours", () => {
 
   for (const [last, warnedAt, now, day, h, expected] of [
     ["Friday 20:00", at(18, 20), "Saturday 11:00", 19, 11, [WEEKEND]],
+    ["Saturday 08:00", at(19, 8), "Saturday 11:00", 19, 11, []],
     ["Saturday 11:00", at(19, 11), "Saturday 19:00", 19, 19, []],
     ["Saturday 19:00", at(19, 19), "Sunday 11:00", 20, 11, [WEEKEND]],
   ] as const) {

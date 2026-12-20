@@ -2,7 +2,7 @@
 
 Applies to the `cogload` command line tool (npm `@drakulavich/cogload`) and the
 `cognitive-load` Claude Code plugin, both published from this repository by
-Anton Yakutovich. Last changed 2026-12-03; earlier versions are in this file's
+Anton Yakutovich. Last changed 2026-12-20; earlier versions are in this file's
 git history.
 
 ## In short
