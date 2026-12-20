@@ -14,7 +14,7 @@ taken as 09:00 to 18:00, 23 weekend days had prompts inside those hours, 1270
 of 15273 prompts. The plugin says nothing on them.
 
 After this change the plugin declares one more `userConfig` field,
-`weekendsOff`, a boolean, `false` by default. While it is `true` and active
+`activeOnWeekends`, a boolean, `true` by default. While it is `false` and active
 hours are set, every local Saturday and Sunday is off from 00:00 to 24:00, as
 one off period a day. A midnight the clock skips is reached at the jump, as
 `activeUntil` is today. Monday to Friday stay as they are.
@@ -59,8 +59,8 @@ update ignores the setting. No change to the CLI. No text is kept.
 | The whole weekend is one period | Friday evening's toast silences both days |
 | **Each day is its own period, from midnight** | a prompt at 23:50 on Friday and one at 00:10 raise a toast each |
 
-The count that #279 and #285 wait for runs to 2027-01-03. Turning `weekendsOff`
-on before then adds weekend daytime prompts to it, so those weeks would not
+The count that #279 and #285 wait for runs to 2027-01-03. Setting
+`activeOnWeekends` to `false` before then adds weekend daytime prompts to it, so those weeks would not
 compare.
 
 ## Not in scope
@@ -70,14 +70,14 @@ compare.
 
 ## Definition of Done
 
-- `jq -c '.userConfig.weekendsOff.default' plugin/.claude-plugin/plugin.json`
-  prints `false` (today: `null`).
+- `jq -c '.userConfig.activeOnWeekends.default' plugin/.claude-plugin/plugin.json`
+  prints `true` (today: `null`).
 - `claude plugin validate plugin`, `claude plugin test plugin` and
   `bun run check` pass.
 - `plugin/tests/register.test.ts` has tests, with `09:00`–`18:00` and
-  `weekendsOff` `true` unless said otherwise:
+  `activeOnWeekends` `false` unless said otherwise:
   1. Saturday 11:00: the prompt goes, the toast above shows, the band reads
-     `weekend` and `offHoursPrompts.typed` is 1. With `weekendsOff` left out:
+     `weekend` and `offHoursPrompts.typed` is 1. With `activeOnWeekends` left out:
      no toast, no off part, no count.
   2. After a toast on Friday at 20:00, Saturday 11:00 raises the weekend toast,
      Saturday 19:00 raises none, and Sunday 11:00 raises one.
@@ -87,4 +87,4 @@ compare.
   5. With both hours `off`, Saturday 11:00 raises no toast and shows no off
      part.
 - README, `plugin/README.md`, `docs/reference.md` and `PRIVACY.md` name
-  `weekendsOff` where they describe active hours.
+  `activeOnWeekends` where they describe active hours.

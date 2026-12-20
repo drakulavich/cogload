@@ -53,7 +53,7 @@ log and the decisions warning need cogload 0.22.0, the focus log 0.23.0.
   once, as a toast and a system notification, and the band reads `off hours since 18:00`. The prompt goes as usual.
   With only a start or only an end set, or a value that is not `HH:MM`, a
   toast and the band say which one to fix.
-  With `weekendsOff` on as well, Saturday and Sunday are off all day: the first
+  With `activeOnWeekends` set to `false`, Saturday and Sunday are off all day: the first
   prompt you type on each shows
   `It is the weekend. Time to stop for today. Change it in /config.`, and the band reads `weekend`.
 - **Going on anyway.** Add `skip: <reason>` (three words or more) as the first

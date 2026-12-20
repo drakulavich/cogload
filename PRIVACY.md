@@ -58,9 +58,9 @@ title.
   seven days. The skip reason you type is the only text it writes to disk.
   Entries older than seven days are dropped the next time it writes them.
   With active hours set, it also keeps how many prompts were sent outside
-  them this week (`weekendsOff` adds all of Saturday and Sunday), typed and
-  through Remote Control: two numbers, started over by the first such prompt
-  of a new week.
+  them this week (with `activeOnWeekends` set to `false`, all of Saturday and
+  Sunday too), typed and through Remote Control: two numbers, started over by
+  the first such prompt of a new week.
 - It runs `cogload rest` when a rest starts and when a skip lifts it, which
   writes the log above.
 - It runs `cogload status` and `cogload today --json` on your machine and keeps

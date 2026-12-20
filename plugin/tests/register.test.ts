@@ -2530,7 +2530,7 @@ describe("active hours", () => {
     });
   }
 
-  const OFF = { activeFrom: "09:00", activeUntil: "18:00", weekendsOff: true };
+  const OFF = { activeFrom: "09:00", activeUntil: "18:00", activeOnWeekends: false };
   const WEEKEND = "It is the weekend. Time to stop for today. Change it in /config.";
   // 18 to 21 September 2026 are Friday to Monday.
   const at = (day: number, h: number) => new Date(2026, 8, day, h).getTime();
@@ -2556,7 +2556,7 @@ describe("active hours", () => {
     expect(store.offHoursPrompts).toEqual({ week: at(14, 0), typed: 1, remote: 0 });
   });
 
-  test("with weekends off left out, Saturday 11:00 is active", HOURS, async ($, on) => {
+  test("with activeOnWeekends left out, Saturday 11:00 is active", HOURS, async ($, on) => {
     const { stops, store } = await setupAt($, on, 19, 11);
     await plan($);
     expect(stops()).toEqual([]);
@@ -2593,7 +2593,7 @@ describe("active hours", () => {
     expect(await band($)).toBe("● Calm · rest until 11:10 (10 min) · active for 6h00");
   });
 
-  test("weekends off without active hours does nothing", { options: { weekendsOff: true } }, async ($, on) => {
+  test("activeOnWeekends false without active hours does nothing", { options: { activeOnWeekends: false } }, async ($, on) => {
     const { stops } = await setupAt($, on, 19, 11);
     await plan($);
     expect(stops()).toEqual([]);
