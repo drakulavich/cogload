@@ -94,6 +94,7 @@ choosing the files each one applies to:
 | `no-restricted-imports` | `src/lib/` | anything under `cli/` | the library never depends on the CLI |
 | `no-restricted-imports` | `src/cli/` | `../lib/<feature>/<file>.ts` other than `index.ts` | import the feature's `index.ts`, and export from it what the CLI needs |
 | `no-restricted-imports` | `tests/`, `scripts/` | `src/lib/<feature>/<file>.ts` other than `index.ts` | tests and scripts use a feature's `index.ts` like any caller |
+| `no-restricted-imports` | `tests/` | `src/lib/` other than `types.ts`, the `index.ts` of `report`, `status`, `card` and `text`, and `trendOf` from `metrics`; `plugin/hooks/`, but for `tests/plugin/hours.test.ts` | a test calls `report()` or the function a command prints |
 
 Pure files are `src/lib/**/*.ts` except `**/*.io.ts`, plus
 `src/cli/args.ts` and `src/cli/timing.ts`. Import patterns match the

@@ -100,7 +100,7 @@ excludeFiles = ["tests/plugin/hours.test.ts"]
 no-restricted-imports = [
   "error",
   { patterns = [
-    { regex = '/src/lib/(?!((report|status|card|text|metrics)/index|types)\.ts$)', message = "A test calls report() or the function a command prints (statusOf, cardData, trendOf, the text renderers), never one below them. Pin an inner function through report() over transcript files (tests/helpers/days.ts)." },
+    { regex = '(^|/)src/lib/(?!((report|status|card|text|metrics)/index|types)\.ts$)', message = "A test calls report() or the function a command prints (statusOf, cardData, trendOf, the text renderers), never one below them. Pin an inner function through report() over transcript files (tests/helpers/days.ts)." },
     { group = ["**/src/lib/metrics/index.ts"], allowImportNamePattern = "trendOf|Trend", message = "From metrics a test takes only trendOf. Pin the rest through report() over transcript files (tests/helpers/days.ts)." },
     { group = ["**/plugin/hooks/**"], message = "A plugin test goes through the plugin harness in plugin/tests, not the hook module." },
   ] },
