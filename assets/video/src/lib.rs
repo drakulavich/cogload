@@ -74,7 +74,6 @@ fn in_out(p: f32) -> f32 {
 fn lerp(a: f32, b: f32, p: f32) -> f32 {
     a + (b - a) * p
 }
-/// 0 to 1 with a small overshoot, from `at`.
 fn pop(t: f32, at: f32) -> f32 {
     let d = t - at;
     if d <= 0. {
@@ -83,7 +82,6 @@ fn pop(t: f32, at: f32) -> f32 {
         1. - (-9. * d).exp() * (13. * d).cos()
     }
 }
-/// Visible from `from` to `to`, with short fades inside.
 fn window(t: f32, from: f32, to: f32) -> f32 {
     out(seg(t, from, from + 0.3)) * (1. - inn(seg(t, to - 0.25, to)))
 }
@@ -107,7 +105,6 @@ fn zoom(x: f32, y: f32, s: f32) -> String {
     format!("translate({} {}) scale({s})", x * (1. - s), y * (1. - s))
 }
 
-/// Positions that differ between the wide and the tall cut.
 struct Layout {
     cx: f32,
     box_w: f32,
@@ -180,7 +177,6 @@ impl<const W: usize, const H: usize> std::fmt::Debug for Promo<'_, W, H> {
     }
 }
 
-/// A line of text whose words rise one after another.
 #[derive(Clone, Copy)]
 struct Line<'t> {
     text: &'t str,
@@ -244,7 +240,6 @@ fn chevron<'a>(x: f32, y: f32, size: f32, color: String) -> Svgr<'a> {
         fill="none" stroke={color} stroke-width={size * 0.11} stroke-linecap="round" stroke-linejoin="round" />)
 }
 
-/// The prompt box: `text` in it and the caret after it.
 fn prompt_box<'a>(
     l: &'static Layout,
     y: f32,
@@ -293,7 +288,6 @@ impl<'m, const W: usize, const H: usize> Promo<'m, W, H> {
         (l.cx - l.box_w / 2. + l.mono * 0.45, box_y - l.mono * 1.95)
     }
 
-    /// Where the dot is, its radius and its color.
     fn dot(&self, t: f32) -> (f32, f32, f32, Rgb) {
         let l = self.layout();
         let small = l.mono * 0.3;
@@ -339,7 +333,6 @@ impl<'m, const W: usize, const H: usize> Promo<'m, W, H> {
         (x, y, r, color)
     }
 
-    /// Prompts that pile up while the clock runs away.
     fn pile<'a>(&self, t: f32) -> Option<Svgr<'a>> {
         if t >= GRID_AT + 0.5 {
             return None;
@@ -405,7 +398,6 @@ impl<'m, const W: usize, const H: usize> Promo<'m, W, H> {
         ))
     }
 
-    /// The week as a grid, hour by hour, then a dive into its worst hour.
     fn week<'a>(
         &self,
         frame: &mut Frame,
@@ -431,11 +423,7 @@ impl<'m, const W: usize, const H: usize> Promo<'m, W, H> {
                     b'f' => Some(FRIED),
                     _ => None,
                 };
-                let lit = if (day, hour) == PEAK {
-                    0.
-                } else {
-                    pop(sweep * 0.09, hour as f32 * 0.09 + day as f32 * 0.02)
-                };
+                let lit = pop(sweep * 0.09, hour as f32 * 0.09 + day as f32 * 0.02);
                 let (w, h) = l.cell;
                 cells.push(fframes::svgr!(<rect x={x - w / 2.} y={y - h / 2.} width={w} height={h} rx="9" fill="#15151b" />));
                 if let (Some(c), true) = (color, lit > 0.02) {
@@ -509,7 +497,6 @@ impl<'m, const W: usize, const H: usize> Promo<'m, W, H> {
         </g>))
     }
 
-    /// The rest: a ring drains while the prompt waits in the box, then goes by itself.
     fn rest<'a>(
         &self,
         frame: &mut Frame,
@@ -617,7 +604,6 @@ impl<'m, const W: usize, const H: usize> Promo<'m, W, H> {
         </g>))
     }
 
-    /// The four characters of `cogload card`, which stay under the end card.
     fn cast<'a>(
         &self,
         frame: &mut Frame,

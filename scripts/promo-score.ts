@@ -1,13 +1,20 @@
 #!/usr/bin/env bun
-// Synthesizes the promo video's sound, so it needs no licence. 120 bpm; the times are those
-// of assets/video/src/lib.rs. Usage:
+// Synthesizes the promo video's sound, so it needs no licence. 120 bpm. Run it again after
+// a time in assets/video/src/lib.rs changes. Usage:
 //   bun scripts/promo-score.ts score.wav && ffmpeg -i score.wav -c:a aac -b:a 192k assets/video/media/score.m4a
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 const RATE = 48_000;
 const SECONDS = 20;
 const N = RATE * SECONDS;
-const SENT = [1, 1.75, 2.5, 3, 3.25, 3.5, 3.625, 3.75, 3.875];
+const scenes = readFileSync(join(import.meta.dir, "../assets/video/src/lib.rs"), "utf8");
+const SENT = [...scenes.matchAll(/^ {4}\(([\d.]+), "[^"]+", "\d\d:\d\d"\),$/gm)].map((m) => Number(m[1]));
+const CUTS = [...scenes.matchAll(/^const \w+_AT: f32 = ([\d.]+);$/gm)].map((m) => Number(m[1]));
+if (SENT.length !== 9 || CUTS.join() !== "4,8,12,14,16.5") {
+  console.error("the scenes moved: the score below is written for 9 prompts and cuts at 4, 8, 12, 14 and 16.5 s");
+  process.exit(1);
+}
 const TAU = Math.PI * 2;
 
 const left = new Float32Array(N);
