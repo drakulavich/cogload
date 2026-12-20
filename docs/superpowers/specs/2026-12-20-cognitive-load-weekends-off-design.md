@@ -25,22 +25,29 @@ After this change:
 
 ## Times
 
-Days are local. A window across midnight belongs to the day it starts on: with
-`22:00`–`06:00`, Friday's window runs to 06:00 on Saturday and stays active,
-and no window starts on Saturday or Sunday evening.
+Times are local. Each moment belongs to one day. With hours across midnight,
+a day runs from `activeUntil` to the next `activeUntil`, so the window belongs
+to the day it starts on; otherwise, and without active hours, a day is the
+calendar day.
 
-On a Saturday or Sunday outside such a Friday window, the off period starts at
-local midnight, or at the end of Friday's window when that ran into Saturday.
-A midnight the clock skips is reached at the jump, as `activeUntil` is today.
-On Monday to Friday the off period starts as it does now.
+A moment that belongs to a Saturday or a Sunday is off, and its off period
+starts where that day starts. Every other moment is as it is now. A start the
+clock skips is reached at the jump, as `activeUntil` is today.
+
+With `22:00`–`06:00`:
+
+| Moment | Belongs to | Reads |
+|---|---|---|
+| Saturday 05:00 | Friday | active |
+| Saturday 07:00 to Sunday 05:59 | Saturday | `weekend`, since Saturday 06:00 |
+| Sunday 06:00 to Monday 05:59 | Sunday | `weekend`, since Sunday 06:00 |
+| Monday 07:00 | Monday | `off hours since 06:00` |
 
 ```mermaid
 flowchart TD
-  N[now] --> W{weekendsOff and Saturday or Sunday?}
+  N[now] --> W{weekendsOff, and now belongs to Saturday or Sunday?}
   W -- no --> A[active hours, as today]
-  W -- yes --> F{inside Friday's window across midnight?}
-  F -- yes --> I[active]
-  F -- no --> O[off since midnight, or since the end of Friday's window]
+  W -- yes --> O[off since the start of that day]
 ```
 
 ## What the person sees
@@ -54,8 +61,9 @@ It is the weekend. Time to stop for today. Change it in /config.
 It follows the same rule and the same key as the off-hours toast: it shows when
 `offWarnedAt` is missing or earlier than the period's start. So a toast on
 Friday at 20:00 leaves Saturday's to come, Saturday's covers Saturday evening
-too, and Sunday has its own. A prompt after midnight on Monday, before the
-window starts, is in an ordinary off period and can raise the off-hours toast.
+too, and Sunday has its own. With `09:00`–`18:00`, a prompt on Monday at 00:30
+belongs to Monday, in the ordinary off period since Sunday 18:00, and can raise
+the off-hours toast.
 
 The band's `next` slot reads `weekend` where a weekday reads
 `off hours since 18:00`. A running rest keeps the slot, as now.
@@ -66,7 +74,7 @@ The band's `next` slot reads `weekend` where a weekday reads
 
 `offHoursPrompts` counts weekend prompts like any other off-hours prompt, and
 `/cogload` prints its `After hours this week` line when active hours or
-`weekendsOff` are set.
+`weekendsOff` are set. A week with no such prompt still prints no line.
 
 ## Data and cost
 
@@ -103,15 +111,18 @@ compare.
 - `plugin/tests/register.test.ts` has tests, with `09:00`–`18:00` and
   `weekendsOff` `true` unless said otherwise:
   1. Saturday 11:00: the prompt goes, the toast above shows and the band reads
-     `weekend`. With `weekendsOff` left out: no toast, no off part.
+     `weekend`, and `offHoursPrompts.typed` grows by one. With `weekendsOff` left out: no toast, no off part, no count.
   2. A toast on Friday at 20:00, then Saturday 11:00 raises the weekend toast,
      Saturday 19:00 raises none, and Sunday 11:00 raises one.
   3. Friday 20:00 and Monday 07:00 show `off hours since 18:00`; Monday 11:00
      shows no off part and raises no toast.
   4. `22:00`–`06:00`: Saturday 05:00 is active; Saturday 07:00 raises the
-     weekend toast; Saturday 23:00 shows `weekend`.
+     weekend toast; Saturday 23:00 and Sunday 05:00 show `weekend` and raise
+     none; Monday 05:00 shows `weekend`; Monday 07:00 shows
+     `off hours since 06:00`.
   5. Both hours `off`: Saturday 11:00 raises the toast and adds one to
      `offHoursPrompts.typed`, `/cogload` prints the `After hours this week`
      line, and Friday 23:00 does none of the three.
+  6. A rest running on Saturday at 11:00 keeps `rest until` in the band.
 - README, `plugin/README.md`, `docs/reference.md` and `PRIVACY.md` name
   `weekendsOff` wherever they describe active hours.
