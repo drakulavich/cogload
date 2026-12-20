@@ -2529,6 +2529,74 @@ describe("active hours", () => {
       expect(await band($)).toBe(expected.length === 0 ? "● Calm · active for 6h00" : `● Calm · off hours since ${expected[0]} · active for 6h00`);
     });
   }
+
+  const OFF = { activeFrom: "09:00", activeUntil: "18:00", weekendsOff: true };
+  const WEEKEND = "It is the weekend. Time to stop for today. Change it in /config.";
+  // 18 to 21 September 2026 are Friday to Monday.
+  const at = (day: number, h: number) => new Date(2026, 8, day, h).getTime();
+  // The clock starts there: a jump over days runs every minute's tick.
+  const setupAt = async ($: Engine, on: On, day: number, h: number, store: Record<string, unknown> = {}) => {
+    const toasts: string[] = [];
+    store.welcomed = true;
+    engine(on, [Object.assign(quiet, { from: iso(at(day, h)) })], [], toasts, store);
+    await start($);
+    return { store, stops: () => toasts.filter((text) => text.includes("Time to stop for today")) };
+  };
+  const plan = async ($: Engine) => {
+    expect(await typed($, "plan")).toEqual({ text: "plan" });
+    await clock.advance(0);
+  };
+
+  test("with weekends off, Saturday 11:00 raises the weekend toast, reads weekend and counts", { options: OFF }, async ($, on) => {
+    const { stops, store } = await setupAt($, on, 19, 11);
+    await plan($);
+    expect(stops()).toEqual([WEEKEND]);
+    expect(await band($)).toBe("● Calm · weekend · active for 6h00");
+    expect(store.offHoursPrompts).toEqual({ week: at(14, 0), typed: 1, remote: 0 });
+  });
+
+  test("with weekends off left out, Saturday 11:00 is active", HOURS, async ($, on) => {
+    const { stops, store } = await setupAt($, on, 19, 11);
+    await plan($);
+    expect(stops()).toEqual([]);
+    expect(await band($)).toBe("● Calm · active for 6h00");
+    expect(store.offHoursPrompts).toBeUndefined();
+  });
+
+  for (const [last, warnedAt, now, day, h, expected] of [
+    ["Friday 20:00", at(18, 20), "Saturday 11:00", 19, 11, [WEEKEND]],
+    ["Saturday 11:00", at(19, 11), "Saturday 19:00", 19, 19, []],
+    ["Saturday 19:00", at(19, 19), "Sunday 11:00", 20, 11, [WEEKEND]],
+  ] as const) {
+    test(`with weekends off, after a toast on ${last}, ${now} ${expected.length === 0 ? "stays quiet" : "warns"}`, { options: OFF }, async ($, on) => {
+      const { stops } = await setupAt($, on, day, h, { offWarnedAt: warnedAt });
+      await plan($);
+      expect(stops()).toEqual([...expected]);
+    });
+  }
+
+  for (const [name, day, h, part] of [
+    ["Friday 20:00", 18, 20, " · off hours since 18:00"],
+    ["Monday 07:00", 21, 7, " · off hours since 18:00"],
+    ["Monday 11:00", 21, 11, ""],
+  ] as const) {
+    test(`with weekends off, ${name} reads as before`, { options: OFF }, async ($, on) => {
+      await setupAt($, on, day, h);
+      expect(await band($)).toBe(`● Calm${part} · active for 6h00`);
+    });
+  }
+
+  test("a rest running on Saturday keeps its part in the band", { options: OFF }, async ($, on) => {
+    await setupAt($, on, 19, 11, { restUntil: at(19, 11) + 10 * 60_000 });
+    expect(await band($)).toBe("● Calm · rest until 11:10 (10 min) · active for 6h00");
+  });
+
+  test("weekends off without active hours does nothing", { options: { weekendsOff: true } }, async ($, on) => {
+    const { stops } = await setupAt($, on, 19, 11);
+    await plan($);
+    expect(stops()).toEqual([]);
+    expect(await band($)).toBe("● Calm · active for 6h00");
+  });
 });
 
 describe("focus log", () => {

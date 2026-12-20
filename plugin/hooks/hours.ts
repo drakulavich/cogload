@@ -1,4 +1,4 @@
-export type Hours = { from: number; until: number; end: string } | null;
+export type Hours = { from: number; until: number; end: string; weekendsOff: boolean } | null;
 
 const minutesOf = (v: unknown): number | null =>
   typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? Number(v.slice(0, 2)) * 60 + Number(v.slice(3)) : null;
@@ -14,7 +14,7 @@ export const badOf = (options: Readonly<Record<string, unknown>>): string | null
 export const hoursOf = (options: Readonly<Record<string, unknown>>): Hours => {
   const from = minutesOf(options.activeFrom);
   const until = minutesOf(options.activeUntil);
-  return from === null || until === null ? null : { from, until, end: options.activeUntil as string };
+  return from === null || until === null ? null : { from, until, end: options.activeUntil as string, weekendsOff: options.weekendsOff === true };
 };
 
 export const missingOf = (options: Readonly<Record<string, unknown>>): string | null => {
@@ -25,9 +25,12 @@ export const missingOf = (options: Readonly<Record<string, unknown>>): string | 
   return null;
 };
 
+export const isWeekendOff = (hours: Hours, now: number): boolean => hours !== null && hours.weekendsOff && [0, 6].includes(new Date(now).getDay());
+
 // The start of the off period that holds now, on the local clock, or null inside the active hours.
 export const offSince = (hours: Hours, now: number): number | null => {
   if (hours === null) return null;
+  if (isWeekendOff(hours, now)) return reached(now, 0);
   const d = new Date(now);
   const t = d.getHours() * 60 + d.getMinutes();
   const { from, until } = hours;
