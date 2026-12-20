@@ -5,6 +5,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-20
+
+### Added
+- Weekends can be outside your active hours. Set `activeOnWeekends` to
+  `false` in `/config`, with active hours set, and Saturday and Sunday are
+  off all day: one toast a day, `weekend` in the band, and your prompts
+  count as after hours. Prompts still go. The default, `true`, changes
+  nothing. Plugin 0.23.0. (#282, #357)
+
 ## [0.26.1] - 2026-12-11
 
 ### Fixed
