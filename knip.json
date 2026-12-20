@@ -1,5 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": ["scripts/*.ts", "plugin/hooks/register.ts", "plugin/tests/*.ts", "tests/fixtures/status-recording.ts", "tests/helpers/render-timeout.ts"],
+  "rules": { "cycles": "error" },
   "project": ["src/**/*.ts", "scripts/**/*.ts", "tests/**/*.ts", "plugin/**/*.ts"]
 }
