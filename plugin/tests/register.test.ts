@@ -160,6 +160,7 @@ const engine = (
   on("session.start", () => ({ cwd: "/" }));
   on("config.set", (_$, e) => ({ value: e.value }));
   on("session.turns", () => ({ value: turns }));
+  on("turn.start", (_$, e) => ({ turnId: e.turnId }));
   on("turn.complete", () => ({ text: "" }));
   on("ui.log", (_$, e) => {
     logs.push(e.text);
@@ -207,7 +208,9 @@ const start = async ($: Engine) => {
   await $.session.start({ cwd: "/", surface: "terminal", isInteractive: true });
   await clock.advance(0);
 };
-const turnOnly = ($: Engine) => $.turn.complete({ answer: "", durationMs: 1, isAborted: false, turnId: "t", reason: "answer" });
+const turnOnly = ($: Engine, agentId?: string) =>
+  $.turn.complete({ answer: "", durationMs: 1, isAborted: false, turnId: "t", reason: "answer", ...(agentId === undefined ? {} : { agentId }) });
+const turnStart = ($: Engine, agentId?: string) => $.turn.start({ text: "", turnId: "t", ...(agentId === undefined ? {} : { agentId }) });
 const turn = async ($: Engine) => {
   await turnOnly($);
   await clock.advance(0);
@@ -1843,6 +1846,73 @@ describe("queued prompts", () => {
     await start($);
     await enter($, "plan");
     await enter($, "skip: no");
+    await clock.advance(REST_MS);
+    expect(sent).toEqual([]);
+  });
+
+  for (const [what, left] of [
+    ["sent at the rest's end", "plan"],
+    ["emptied before the rest's end", ""],
+  ] as const) {
+    test(`a queued prompt ${what} does not come back after a bare skip in the next rest`, async ($, on) => {
+      const store: Record<string, unknown> = {};
+      const { box, fills, enter } = setup(on, undefined, store);
+      await start($);
+      await enter($, "plan");
+      box.text = left;
+      await clock.advance(REST_MS);
+      store.restUntil = clock.now() + REST_MS;
+      await enter($, "skip: prod is down now");
+      await clock.advance(0);
+      expect(fills.filter((text) => text !== "")).toEqual([]);
+      expect(box.text).toBe("");
+    });
+  }
+
+  test("a rest that ends during a turn leaves the queued box to the person until the turn ends", async ($, on) => {
+    const { box, fills, enter } = setup(on);
+    await start($);
+    await turnStart($);
+    await enter($, "plan A");
+    await clock.advance(REST_MS);
+    expect(sent).toEqual([]);
+    box.text = "plan B";
+    await turn($);
+    await clock.advance(60_000);
+    expect(sent).toEqual(["plan B"]);
+    expect(fills).toEqual([""]);
+  });
+
+  test("Enter on a queued box while a turn outlives the rest sends it once and keeps the next draft", async ($, on) => {
+    const { box, fills, enter } = setup(on);
+    await start($);
+    await turnStart($);
+    await enter($, "plan");
+    await clock.advance(REST_MS);
+    expect(await enter($, "plan")).toEqual({ text: "plan" });
+    box.text = "draft";
+    await turn($);
+    await clock.advance(60_000);
+    expect(sent).toEqual([]);
+    expect(fills).toEqual([]);
+    expect(box.text).toBe("draft");
+  });
+
+  test("a subagent's turn does not hold up the queued box", async ($, on) => {
+    const { enter } = setup(on);
+    await start($);
+    await turnStart($, "agent-1");
+    await enter($, "plan");
+    await clock.advance(REST_MS);
+    expect(sent).toEqual(["plan"]);
+  });
+
+  test("a subagent that ends during the person's turn does not release the queued box", async ($, on) => {
+    const { enter } = setup(on);
+    await start($);
+    await turnStart($);
+    await enter($, "plan");
+    await turnOnly($, "agent-1");
     await clock.advance(REST_MS);
     expect(sent).toEqual([]);
   });

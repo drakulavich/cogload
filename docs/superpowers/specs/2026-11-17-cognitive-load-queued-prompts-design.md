@@ -25,7 +25,8 @@ on screen to come back and check.
    queued (`queued`, a boolean in `$.state`).
 2. The person may edit the text in the box until the rest ends, or delete it.
 3. On the first minute callback (`$.clock.every(REFRESH_MS, …)`, already
-   running) at which the session is queued and no rest is running, the
+   running) at which the session is queued, no rest is running and no turn of
+   the main conversation is running, the
    plugin reads the box (`$.prompt.read()`) and clears `queued`. This runs
    in the callback itself, before `tick`, whose early returns would skip it.
    If the box holds text, the plugin awaits
@@ -45,6 +46,11 @@ on screen to come back and check.
    (`refusalShown` in `$.state`, cleared by the Enter that queues it), so a
    refusal that lasts does not toast every minute; it is not counted as
    sent.
+   The turn is waited for because a plugin's submit made during one resolves
+   only when it ends (seen in Claude Code 2.1.358), and the box is live
+   meanwhile: Enter sent the prompt twice, and the emptying erased a new
+   draft. A sent or blank box also clears `held`, so a bare skip in a later
+   rest does not bring the prompt back.
 4. Text typed without Enter during the rest is not sent: the session is
    queued only by a held Enter.
 5. A prompt the person sends after the rest ended goes through as typed and
