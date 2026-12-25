@@ -5,6 +5,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.27.1] - 2026-12-25
+
+### Fixed
+- A prompt queued during a rest is sent once, after the turn still running
+  when the rest ends. A new draft in the box is kept, and a later `skip:` no
+  longer brings a sent prompt back. Plugin 0.23.1. (#367)
+- After midnight, `cogload --json` keeps the live streak and score of the run
+  you are in; it read 0 until your first action of the new day. (#366)
+
 ## [0.27.0] - 2026-12-20
 
 ### Added
