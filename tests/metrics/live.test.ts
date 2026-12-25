@@ -91,6 +91,17 @@ describe("live: the rule's edges", () => {
     expect([day!.buckets[0]!.prompts, day!.totals.prompts, day!.peak]).toEqual([0, 0, null]);
   });
 
+  test("just past midnight a longer window reads the same live hour as a window of one day", async () => {
+    const lateRun = transcript(Array.from({ length: 15 }, (_, i) => prompt(`2026-09-13T23:${30 + i * 2}:00.000Z`, A)));
+    const now = new Date("2026-09-14T00:01:00.000Z");
+    const oneDay = (await reportDays([lateRun], { to: "2026-09-14", days: 1, now })).at(-1)!;
+    const twoWeeks = (await reportDays([lateRun], { to: "2026-09-14", days: 14, now })).at(-1)!;
+    expect(twoWeeks.live!.streakMin).toBe(31);
+    expect(twoWeeks.live!.score!.index).toBeGreaterThan(0);
+    expect(twoWeeks.live).toEqual(oneDay.live);
+    expect(twoWeeks.presence).toBeNull();
+  });
+
   test("late night is the clock's, not the window's first hour", async () => {
     // The same activity, 22:15–22:55 every five minutes, read at 22:55 and at
     // 23:05: the running streak is at its norm both times, so everything in the
