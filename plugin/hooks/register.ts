@@ -414,11 +414,16 @@ const markPrompt = async ($: EngineInterface) => {
   if (isArmed(await $.store.get("overToastAt"), 5, now)) $.clock.after(READ_AFTER_MS, () => void readAfterPrompt($).catch(() => {}));
 };
 
-const sendQueued = async ($: EngineInterface) => {
+const sendQueued = async ($: EngineInterface, isTurnRunning: boolean) => {
   if (!(await read($, queued)) || (await restUntil($, await $.clock.now())) !== null) return;
-  await update($, queued, () => false);
   const { text } = await $.prompt.read();
-  if (text.trim() === "") return;
+  // A submit made during a turn waits for its end with the box still live.
+  if (isTurnRunning && text.trim() !== "") return;
+  await update($, queued, () => false);
+  if (text.trim() === "") {
+    await update($, held, () => []);
+    return;
+  }
   // Claude Code refuses a plugin's prompt that begins with /; a command runs through command.run.
   const command = /^\/(\S+)\s?([\s\S]*)$/.exec(text);
   const entering = command ? $.command.run({ command: command[1] ?? "", args: command[2] ?? "" }) : $.prompt.submit({ text });
@@ -434,6 +439,7 @@ const sendQueued = async ($: EngineInterface) => {
     await toast($, `Your queued prompt did not go: ${r}. It stays in the box, and goes at the next minute.`);
     return;
   }
+  await update($, held, () => []);
   const now = await $.clock.now();
   await append($, "queueSends", newerThan(weekStart(now) - 1), now);
   $.clock.after(0, () => void $.prompt.fill({ text: "", mode: "replace" }));
@@ -453,6 +459,7 @@ export const register: Register = (on, options) => {
   const lack = lackOf(options);
   const isFocusLogged = options.focusLog === true;
   let minute: Timer | null = null;
+  let isTurnRunning = false;
   // Not awaited: the engine holds the turn until these hooks return.
   on("session.start", async ($, e, next) => {
     const result = await next(e);
@@ -468,7 +475,7 @@ export const register: Register = (on, options) => {
     minute?.cancel();
     minute = $.clock.every(REFRESH_MS, () => {
       if (isFocusLogged) logFocus($).catch(() => {});
-      sendQueued($)
+      sendQueued($, isTurnRunning)
         .catch(() => {})
         .then(() => tick($))
         .catch(() => {});
@@ -476,7 +483,13 @@ export const register: Register = (on, options) => {
     return result;
   });
 
+  on("turn.start", ($, e, next) => {
+    if (e.agentId === undefined) isTurnRunning = true;
+    return next(e);
+  });
+
   on("turn.complete", async ($, e, next) => {
+    if (e.agentId === undefined) isTurnRunning = false;
     const result = await next(e);
     refresh($).catch(() => {});
     return result;
