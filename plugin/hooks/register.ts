@@ -414,10 +414,12 @@ const markPrompt = async ($: EngineInterface) => {
   if (isArmed(await $.store.get("overToastAt"), 5, now)) $.clock.after(READ_AFTER_MS, () => void readAfterPrompt($).catch(() => {}));
 };
 
-const sendQueued = async ($: EngineInterface) => {
+const sendQueued = async ($: EngineInterface, isTurnRunning: boolean) => {
   if (!(await read($, queued)) || (await restUntil($, await $.clock.now())) !== null) return;
-  await update($, queued, () => false);
   const { text } = await $.prompt.read();
+  // A submit made during a turn waits for its end with the box still live.
+  if (isTurnRunning && text.trim() !== "") return;
+  await update($, queued, () => false);
   if (text.trim() === "") {
     await update($, held, () => []);
     return;
@@ -473,8 +475,7 @@ export const register: Register = (on, options) => {
     minute?.cancel();
     minute = $.clock.every(REFRESH_MS, () => {
       if (isFocusLogged) logFocus($).catch(() => {});
-      // A submit made during a turn waits for its end with the box still live.
-      (isTurnRunning ? Promise.resolve() : sendQueued($))
+      sendQueued($, isTurnRunning)
         .catch(() => {})
         .then(() => tick($))
         .catch(() => {});

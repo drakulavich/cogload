@@ -1898,6 +1898,20 @@ describe("queued prompts", () => {
     expect(box.text).toBe("draft");
   });
 
+  test("a queued box emptied while a turn outlives the rest sends no later draft", async ($, on) => {
+    const { box, enter } = setup(on);
+    await start($);
+    await turnStart($);
+    await enter($, "plan");
+    box.text = "";
+    await clock.advance(REST_MS);
+    box.text = "draft";
+    await turn($);
+    await clock.advance(60_000);
+    expect(sent).toEqual([]);
+    expect(box.text).toBe("draft");
+  });
+
   test("a subagent's turn does not hold up the queued box", async ($, on) => {
     const { enter } = setup(on);
     await start($);
