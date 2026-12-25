@@ -317,7 +317,8 @@ export function derive(events: Event[], w: Window): Day[] {
     if (open) {
       open.asOf = w.now.toISOString();
       const presenceTs = read.filter((e) => PRESENCE.has(e.kind)).map((e) => e.ts);
-      open.live = liveBucket(sorted, presenceTs, open.presence, w.now.getTime(), LATE_HOURS.has(w.now.getHours()));
+      const latest = days.findLast((d) => d.presence !== null)?.presence ?? null;
+      open.live = liveBucket(sorted, presenceTs, latest, w.now.getTime(), LATE_HOURS.has(w.now.getHours()));
       Object.assign(open, activeSessions(sorted, w.now.getTime()));
     }
   }
