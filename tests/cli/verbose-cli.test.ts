@@ -16,6 +16,9 @@ beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), "cogload-verbose-"));
   cwd = await mkdtemp(join(tmpdir(), "cogload-verbose-cwd-"));
   home = await mkdtemp(join(tmpdir(), "cogload-verbose-home-"));
+  // trend reads this log outside the report's own steps: long enough to show a gap between two rows.
+  const rest = `${JSON.stringify({ at: "2026-09-14T13:00:00.000Z", event: "start" })}\n`;
+  await Bun.write(join(home, ".claude", "cogload", "rests.jsonl"), rest.repeat(100_000));
   await writeTree(root, [
     {
       path: "-Users-me-proj/a.jsonl",
@@ -68,7 +71,7 @@ describe("--verbose", () => {
     expect(plain.err).toBe("");
     const lines = r.err.trimEnd().split("\n");
     expect(lines[0]).toMatch(/^cogload \d+\.\d+\.\d+ · bun \d+\.\d+\.\d+ · \w+ \w+ · \d+ cpus$/);
-    expect(lines.slice(1).map((l) => l.split(" ")[0])).toEqual(["start", "open", "scan", "cache", "read", "analyze", "save", "total"]);
+    expect(lines.slice(1).map((l) => l.split(" ")[0])).toEqual(["start", "open", "scan", "cache", "read", "analyze", "save", "print", "total"]);
     for (const l of lines.slice(1)) expect(l).toMatch(new RegExp(MS));
   });
 
@@ -80,21 +83,21 @@ describe("--verbose", () => {
         .split("\n")
         .slice(1)
         .map((l) => l.split(" ")[0]),
-    ).toEqual(["start", "scan", "cache", "read", "analyze", "total"]);
+    ).toEqual(["start", "scan", "cache", "read", "analyze", "print", "total"]);
     expect(lineOf(r.err, "cache")).toBe("cache   off");
   });
 
-  test("the rows add up to the total", async () => {
-    // Rounding costs half a millisecond a row, and a loaded machine stalls the untimed lines.
-    const r = await run("status", "--verbose");
+  test.each(["status", "trend"])("the rows of %s add up to the total", async (command) => {
+    const r = await run(command, "--verbose");
     const rows = r.err
       .trimEnd()
       .split("\n")
       .slice(1)
-      .map((l) => [l.split(" ")[0]!, Number(/(\d+) ms$/.exec(l)![1])] as const);
-    const total = rows.pop()![1];
-    const sum = rows.reduce((n, [, ms]) => n + ms, 0);
-    expect(total - sum).toBeLessThanOrEqual(rows.length / 2 + total / 10);
+      .filter((l) => l !== "cache   off")
+      .map((l) => Number(/(\d+) ms$/.exec(l)![1]));
+    const total = rows.pop()!;
+    const sum = rows.reduce((n, ms) => n + ms, 0);
+    expect(Math.abs(total - sum)).toBeLessThanOrEqual((rows.length + 1) / 2); // each number is rounded on its own
   });
 
   test("status adds the write of its file", async () => {
