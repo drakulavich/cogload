@@ -1,4 +1,4 @@
-import { accessSync, closeSync, constants, type Dirent, fstatSync, openSync, readdirSync, readSync, statSync } from "node:fs";
+import { accessSync, closeSync, constants, type Dirent, type Stats, fstatSync, openSync, readdirSync, readSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 // What --verbose reports about the walk: transcripts seen, how many of them
@@ -7,7 +7,14 @@ import { join } from "node:path";
 export type ScanStats = { files: number; tailChecks: number; skipped: number };
 export type ScanEntry = { path: string; dev: number; ino: number; size: number; mtimeMs: number };
 
-export function scan(projects: string, cutoffMs: number, stats: ScanStats = { files: 0, tailChecks: 0, skipped: 0 }): ScanEntry[] {
+// Last timestamps earlier runs read, by the file's stat. What a run did not ask for is dropped at its save.
+export type Tails = {
+  get(st: Stats): number | undefined;
+  add(st: Stats, lastMs: number): void;
+  save(): void;
+};
+
+export function scan(projects: string, cutoffMs: number, stats: ScanStats = { files: 0, tailChecks: 0, skipped: 0 }, tails?: Tails): ScanEntry[] {
   // No path in any message: the CLI never prints one. A directory that can be
   // listed but not entered (mode 444) would otherwise read as one with no activity.
   let root;
@@ -26,32 +33,41 @@ export function scan(projects: string, cutoffMs: number, stats: ScanStats = { fi
   for (const entry of root) {
     const full = join(projects, entry.name);
     if (!entry.isDirectory()) {
-      collect(full, entry, cutoffMs, out, stats);
+      collect(full, entry, cutoffMs, out, stats, tails);
       continue;
     }
     try {
-      for (const file of readdirSync(full, { withFileTypes: true })) collect(join(full, file.name), file, cutoffMs, out, stats);
+      for (const file of readdirSync(full, { withFileTypes: true })) collect(join(full, file.name), file, cutoffMs, out, stats, tails);
     } catch {
       stats.skipped++;
     }
   }
+  tails?.save();
   return out.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }
 
-function collect(full: string, entry: Dirent, cutoffMs: number, out: ScanEntry[], stats: ScanStats): void {
+function collect(full: string, entry: Dirent, cutoffMs: number, out: ScanEntry[], stats: ScanStats, tails?: Tails): void {
   if (!entry.isFile() || !entry.name.endsWith(".jsonl")) return;
   stats.files++;
   try {
     const st = statSync(full);
+    let last = tails?.get(st);
     if (st.mtimeMs < cutoffMs) {
-      stats.tailChecks++;
-      if (lastTimestampMs(full) < cutoffMs) return;
+      if (last === undefined) {
+        stats.tailChecks++;
+        last = lastTimestampMs(full);
+        tails?.add(st, last);
+      }
+      if (last < cutoffMs) return;
     }
     out.push({ path: full, dev: st.dev, ino: st.ino, size: st.size, mtimeMs: st.mtimeMs });
   } catch {
     stats.skipped++;
   }
 }
+
+// Raised when lastTimestampMs would answer differently for the same bytes: answers of this version outlive the code.
+export const TAILS_VERSION = 1;
 
 // mtime can be older than the records inside (sync, restore, clock skew), so for
 // a file mtime would drop, the last "timestamp" in its final 64 KB decides. 64 KB

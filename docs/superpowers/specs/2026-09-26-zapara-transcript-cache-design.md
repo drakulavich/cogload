@@ -122,8 +122,8 @@ touches another's, so two installed versions work side by side. That is also why
 database in turn. A cogload from before this table ignores it, and a database
 it wrote gets the table on the next run, its transcripts still hits.
 
-**Failure.** A row that is missing, cannot be read or is not a whole number of
-entries counts as no answers. A read that fails as corrupt replaces the
+**Failure.** A row that is missing or cannot be decoded counts as no answers.
+A read that fails as corrupt replaces the
 database as a failed lookup does (see Failure). With `--no-cache` or the cache
 off, every tail is read, as before this table.
 
