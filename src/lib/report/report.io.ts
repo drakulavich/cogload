@@ -57,7 +57,7 @@ export async function report(o: ReportOptions, timing?: Timing, cache?: Transcri
   const { cutoffMs } = windowBounds(window);
   const stats: ScanStats = { files: 0, tailChecks: 0, skipped: 0 };
   let t = performance.now();
-  const entries = await scan(o.projects, cutoffMs, stats);
+  const entries = scan(o.projects, cutoffMs, stats);
   const scanMs = performance.now() - t;
   t = performance.now();
   const found = cache ? await cache.hits(entries, cutoffMs) : null;
