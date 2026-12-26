@@ -66,6 +66,81 @@ The table keeps its rowid: SQLite advises against `WITHOUT ROWID` for rows
 holding large blobs, and one transcript's events reach about 1 MB. There is
 no index on `used_at`; at under a thousand rows a full scan costs nothing.
 
+### Old transcripts
+
+A file older than the window by mtime is opened for its last `"timestamp"`
+(`2026-09-17-zapara-design.md`, scan rules), because a synced or restored
+file can hold newer records than its mtime says. On a machine with 3,000
+transcripts about 2,970 of them are such files, and none has changed since the
+last run. So the answer is remembered, in the same database:
+
+```sql
+CREATE TABLE IF NOT EXISTS tails (
+  version INTEGER PRIMARY KEY,  -- format of the answers, 1 today
+  answers BLOB    NOT NULL      -- 6 float64 a file: dev, ino, size, mtime_ms, ctime_ms, last_ms
+);
+```
+
+`last_ms` is the timestamp the tail read found, or minus infinity when it found
+none. It does not depend on the window, so a run over 1 day and a run over 28
+use the same answer.
+
+All files share one row: 48 bytes a file, 144 KB at 3,000 files and 1.4 MB at
+30,000. Reading it takes 0.4 and 2.4 ms and writing it 1.4 and 3.0 ms; a row
+per file took 3 to 25 times as long.
+
+**Reuse.** An answer is used when device, inode, size, mtime and ctime all
+equal the `stat` the scan already does; anything else is a miss and the tail is
+read again. ctime is in the key because `utimes` cannot set it back: a rewrite
+in place that keeps the size and restores the mtime is still noticed. The
+`stat` comes before the read, so a file that changes between them is stored
+under a key it no longer has. A file with inode 0, or whose tail could not be
+read, is not remembered.
+
+**Writes.** A run that read no tail writes nothing. One that did writes the row
+once, as soon as the walk ends and before any transcript is read. It then holds
+only the files that walk saw, which is how a deleted file's entry goes away; a
+run over another `--projects` tree drops the first tree's entries the same way,
+and the next run there reads its tails once more.
+
+A walk that lasts longer than a second also writes about once a second while it
+reads tails: what the database held, plus what this walk has learned. The
+plugin kills `cogload status` after 10 s, and on a slow disk a run that saved
+only at its end would start from nothing every time. The entries of files not
+reached yet stay, so each killed run leaves more than it found. A walk under a
+second, which is every walk on a healthy disk but the first, never does this.
+
+**Concurrent runs.** The last writer wins with the whole row. What another run
+learned meanwhile is read again by a later run; no answer can be wrong, since
+each carries its own key.
+
+**Versions.** `version` is raised by hand when `lastTimestampMs` would answer
+differently for the same bytes or the entry changes shape; the parser
+fingerprint does not cover either. Each version has its own row and never
+touches another's, so two installed versions work side by side. That is also why
+`user_version` stays 1: raising it would make them delete each other's
+database in turn. A cogload from before this table ignores it, and a database
+it wrote gets the table on the next run, its transcripts still hits.
+
+**Failure.** A row that is missing, cannot be read or is not a whole number of
+entries counts as no answers. A read that fails as corrupt replaces the
+database as a failed lookup does (see Failure). With `--no-cache` or the cache
+off, every tail is read, as before this table.
+
+| case | tail checks (`--verbose`) | output |
+|---|---|---|
+| first run, 3 old files | 3 | as `--no-cache` |
+| the same run again | 0 | same |
+| the same over a wider or narrower window | 0 for a file already asked | as `--no-cache` |
+| an old file rewritten in place with a record in the window, same size and mtime | 1 | the record counts |
+| an old file replaced by a restored copy with an old mtime and a record in the window | 1 | the record counts |
+| an old file deleted, another added | 1 | the row holds the files that exist |
+| `--no-cache` after any of these | all | the reference |
+| killed in the walk after some seconds | | the next run reads only the tails that run had not saved |
+
+`--verbose` prints `N tail checks`: how many files this run opened only for
+their tail, as before. A remembered file is not opened, so it is not counted.
+
 ### Versions
 
 A database whose `user_version` is not the one this cogload
@@ -147,7 +222,7 @@ without a schema change.
 
 All lookups are one `SELECT` over the `(dev, ino)` pairs of the run. All writes, the `used_at`
 updates and housekeeping go in one `BEGIN IMMEDIATE` transaction at the end
-of the run. The events from hits and misses are concatenated in that sorted
+of the run; only the `tails` row is written earlier (Old transcripts). The events from hits and misses are concatenated in that sorted
 path order, the order `analyze()` builds, so equal events keep their order
 and the result cannot depend on which files hit.
 
@@ -241,7 +316,9 @@ The cache is never a reason for a run to fail or to change its answer.
 ## Privacy
 
 The base contract forbids keeping a file path. The cache keys each row by
-the file's device and inode and stores nothing derived from the path. Events
+the file's device and inode and stores nothing derived from the path. For a
+transcript older than the window it keeps five numbers from `stat` and the
+time of its last record, under the same key. Events
 carry what they carry today: timestamps, session ids, kinds and token counts. No message text, prompt
 length or title is stored. The base spec's privacy paragraph gains one
 sentence saying so, in this change. A transcript whose events carry a session

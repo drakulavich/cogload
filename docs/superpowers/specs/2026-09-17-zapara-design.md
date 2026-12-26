@@ -62,7 +62,7 @@ Scan rules:
   at or after that cutoff. mtime is a hint, not the truth: a transcript synced
   from another machine, restored by a tool that rewrites times, or written
   under clock skew can be older by mtime than the records inside it, and the
-  tail read (one small read per old file) recovers it without giving up the
+  tail read (one small read per old file, remembered by the cache) recovers it without giving up the
   "week under 2 s" budget. This keeps a week view from parsing thousands of
   old files.
 - Return paths sorted lexicographically, so the same tree always yields the same
