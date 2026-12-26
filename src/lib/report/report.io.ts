@@ -28,6 +28,7 @@ export type Timing = ScanStats & {
 export const READERS = 16;
 
 type Read = { bytes: Buffer; stable: ScanEntry | null };
+type Parsed = { events: Event[]; fresh: Fresh | null };
 
 // `stable` only when both fstat agree and every byte was read: a file written
 // during the read is used for this run and never cached. UTF-8 decodes to at
@@ -65,19 +66,23 @@ export async function report(o: ReportOptions, timing?: Timing, cache?: Transcri
   const lookupMs = performance.now() - t;
   t = performance.now();
   const misses = entries.filter((e) => !hits.has(e.path));
-  const reads = new Map<string, Read>();
+  const reads = new Map<string, Parsed>();
   let next = 0;
   let bytes = 0;
   const reader = async (): Promise<void> => {
     while (next < misses.length) {
       const entry = misses[next++]!;
+      let r: Read;
       try {
-        const r = await readWhole(entry);
-        bytes += r.bytes.length;
-        reads.set(entry.path, r);
+        r = await readWhole(entry);
       } catch {
         stats.skipped++;
+        continue;
       }
+      bytes += r.bytes.length;
+      // Parsed here, so the raw bytes of at most READERS files are in memory at once.
+      const events = parseTranscript(r.bytes.toString("utf8"), cutoffMs);
+      reads.set(entry.path, { events, fresh: r.stable && { entry: r.stable, tail: tailHash(r.bytes), fromMs: cutoffMs, events } });
     }
   };
   await Promise.all(Array.from({ length: Math.min(READERS, misses.length) }, reader));
@@ -89,9 +94,8 @@ export async function report(o: ReportOptions, timing?: Timing, cache?: Transcri
     if (hit) return hit;
     const r = reads.get(e.path);
     if (!r) return [];
-    const parsed = parseTranscript(r.bytes.toString("utf8"), cutoffMs);
-    if (r.stable) fresh.push({ entry: r.stable, tail: tailHash(r.bytes), fromMs: cutoffMs, events: parsed });
-    return parsed;
+    if (r.fresh) fresh.push(r.fresh);
+    return r.events;
   });
   const days = analyzeEvents(events, window);
   const analyzeMs = performance.now() - t;
