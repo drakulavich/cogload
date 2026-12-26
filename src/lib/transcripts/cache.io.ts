@@ -256,13 +256,12 @@ function cacheOn(db: Database, parser: Uint8Array, path: string): TranscriptCach
         if (replaceable(e)) replace();
       }
       const seen = new Map<number, Tail>();
-      let unsaved = false;
+      let learned = false;
       let triedAt = performance.now();
       const write = (tails: Map<number, Tail>): void => {
         try {
           const blob = new Uint8Array(new Float64Array([...tails.values()].flat()).buffer);
           db.query("INSERT OR REPLACE INTO tails (version, answers) VALUES (?, ?)").run(TAILS_VERSION, blob);
-          unsaved = false;
         } catch {}
         triedAt = performance.now();
       };
@@ -276,11 +275,11 @@ function cacheOn(db: Database, parser: Uint8Array, path: string): TranscriptCach
         add(st: Stats, lastMs: number) {
           if (st.ino === 0) return;
           seen.set(st.ino, [st.dev, st.ino, st.size, st.mtimeMs, st.ctimeMs, lastMs]);
-          unsaved = true;
+          learned = true;
           if (performance.now() - triedAt > TAILS_SAVE_MS) write(new Map([...stored, ...seen]));
         },
         save() {
-          if (unsaved) write(seen);
+          if (learned) write(seen);
         },
       };
     },

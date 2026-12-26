@@ -112,11 +112,8 @@ test("the answers of deleted transcripts go with the next write", async () => {
   expect(versions(home)).toEqual([{ version: 1, bytes: 2 * 48 }]);
 });
 
-test("a run killed in a slow walk leaves what it learned and what was known before", async () => {
-  const { home, projects } = await setup("a", "b", "c", "d", "z");
-  await run(home, projects);
-  for (const name of ["a", "b", "z"]) await put(projects, name, "2026-08-02T09:00:00.000Z");
-  // Each opened transcript takes 600 ms of the run's clock and the third kills it, in name order.
+// Each opened transcript takes 600 ms of the run's clock and the third kills it, in name order.
+async function slowDisk(): Promise<string[]> {
   const slow = join(temps, "slow.ts");
   await writeFile(
     slow,
@@ -132,11 +129,28 @@ fs.openSync = (path, ...a) => {
 };
 `,
   );
-  const killed = await run(home, projects, [], ["--preload", slow]);
+  return ["--preload", slow];
+}
+
+test("a run killed in a slow walk leaves what it learned and what was known before", async () => {
+  const { home, projects } = await setup("a", "b", "c", "d", "z");
+  await run(home, projects);
+  for (const name of ["a", "b", "z"]) await put(projects, name, "2026-08-02T09:00:00.000Z");
+  const killed = await run(home, projects, [], await slowDisk());
   expect([killed.code, killed.out]).toEqual([null, ""]);
   const next = await run(home, projects);
   expect(next.checks).toBe(1);
   expect(next.out).toBe((await run(home, projects, ["--no-cache"])).out);
+});
+
+test("a slow walk that saved at its last read still drops the answers of deleted transcripts", async () => {
+  const { home, projects } = await setup("a", "b", "c");
+  await run(home, projects);
+  await rm(join(projects, DIR, "a.jsonl"));
+  for (const name of ["b", "c"]) await put(projects, name, "2026-08-02T09:00:00.000Z");
+  const slow = await run(home, projects, [], await slowDisk());
+  expect([slow.code, slow.checks]).toEqual([0, 2]);
+  expect(versions(home)).toEqual([{ version: 1, bytes: 2 * 48 }]);
 });
 
 test("eight runs at once print what --no-cache prints and leave the answers for the next", async () => {
