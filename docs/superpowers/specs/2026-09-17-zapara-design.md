@@ -35,9 +35,24 @@ Layout that matters:
 
 Scan rules:
 
-- Take every `*.jsonl` whose path does not contain a `subagents/` directory.
-  Subagent files carry the parent's `sessionId`, every record is `isSidechain: true`,
-  and their "user" messages are the parent agent's prompts, not the human's.
+- Take every `*.jsonl` directly in a project directory, and any directly in the
+  root. The walk stops there: Claude Code writes a session nowhere deeper, so a
+  deeper file never counts, whatever it holds (#377). A copy of a session kept
+  in `<project-slug>/scratch/` used to count its events twice, and a tool that
+  filled such a directory with 196,000 files made `status` take 13 to 16 s.
+  Subagent files are among the deeper ones; their "user" messages are the
+  parent agent's prompts, not the human's. With one prompt in the window per file:
+
+  | File under the root | Counts |
+  |---|---|
+  | `proj/s.jsonl` | yes |
+  | `s.jsonl` | yes: a root that is itself one project directory works |
+  | `proj/scratch/s.jsonl` | no |
+  | `proj/<session-id>/memory/s.jsonl` | no |
+  | `proj/<session-id>/subagents/agent-1.jsonl` | no |
+  | `proj/s.txt` | no |
+- A project directory that cannot be listed (permissions, vanished) costs only
+  itself, and `--verbose` counts it as skipped. No symlink is followed.
 - Skip a file whose mtime is earlier than `windowStart - LOOKBACK` where
   `LOOKBACK` is 3 hours, unless the last `"timestamp"` in its final 64 KB falls
   at or after that cutoff. mtime is a hint, not the truth: a transcript synced
@@ -417,8 +432,9 @@ Scenarios, one directory or builder script each:
   count, `isSidechain` records in a main file, `claude -p` and Agent SDK sessions,
   malformed JSON lines, lines
   without `type` or `timestamp`, an empty file, an unreadable file.
-- `report`: through `report()`, not `analyze()` — a `subagents/` tree whose
-  prompts don't count, a same-named file at the root that does, a file
+- `report`: through `report()`, not `analyze()` — a `subagents/` tree and any
+  other file below a project's own directory whose prompts don't count, a
+  file at the root that does, one project directory given as the root, a file
   chosen by its records rather than its mtime: an old mtime with an
   in-window last record counts (the restored/synced case) and a file with
   no in-window record adds nothing; the mtime comparison itself is now a

@@ -95,7 +95,7 @@ The plugin can also say when your working day is over. Set `activeFrom` and `act
 
 ## Privacy
 
-cogload reads `~/.claude/projects/**/*.jsonl`, skipping subagent transcripts under `subagents/`. It follows no symlink inside that directory, so a project directory that is a symlink is not read; `--projects` itself may be one. It picks files by modification time first, and opens one whose modification time is older than the window only to read the last timestamp in its final 64 KB; nothing from that tail is kept or printed. It compares message text against a few fixed markers, for interrupts, tool rejections and inbound agent messages, then discards it. What survives into an event is a timestamp, a session id, an event kind and a token count.
+cogload reads `~/.claude/projects/*/*.jsonl`, one file per session. A file in a deeper directory never counts: not a subagent transcript under `subagents/`, not a copy of a session kept beside it. It follows no symlink inside that directory, so a project directory that is a symlink is not read; `--projects` itself may be one. It picks files by modification time first, and opens one whose modification time is older than the window only to read the last timestamp in its final 64 KB; nothing from that tail is kept or printed. It compares message text against a few fixed markers, for interrupts, tool rejections and inbound agent messages, then discards it. What survives into an event is a timestamp, a session id, an event kind and a token count.
 
 cogload keeps, writes and prints no message text, prompt length, file path or session title. The CLI never prints a path it derived or read, not even the projects root when it cannot open it. It sends nothing anywhere, installs nothing into Claude Code, and writes no file except the card, the status file, the rests log, the focus log and the cache below. The optional `cognitive-load` plugin runs `cogload status` and keeps the fourteen values of its line in the session's state, and needs cogload 0.13.0 or newer, 0.19.0 for the active-sessions warning; `/cogload` runs `cogload today --json` and prints only counts from it. The plugin reads no transcript or tool call and never keeps or logs what a command printed. It reads the prompts you type only to hold them during a rest and to find a `skip:` line, and reads the prompt box once when a rest you queued a prompt in ends, to send it. It keeps a held prompt's text in the session's memory, never in its store, until the rest is lifted or the next prompt after it ends, to put it back in the box after a `skip:` sent alone. Its own store, a JSON file under Claude Code's configuration directory, keeps when the current rest ends, when the last resting streak was due its rest (`restAt`), the start of each rest for 7 days, when the last Fried rest began (`friedAt`), when the active-sessions toast last showed (`overToastAt`), when the off-hours toast last showed (`offWarnedAt`), how many prompts were sent outside the active hours this week, typed and through Remote Control (`offHoursPrompts`), the latest line of `cogload status` (`statusReading`), which idea for the break comes next (`phrase`), whether it has shown the welcome, the missing-`cogload` and the older-`cogload` toasts (`welcomed`, `missingShown`, `olderShown`), and the time and reason of each skip of the current calendar week; the reason is the only text it keeps. While it draws a PNG or WebP, the card's page also sits in the temporary directory as a `0600` file, removed when the render ends or is interrupted. A process killed outright (`kill -9`) leaves it there until the system clears the temporary directory.
 
@@ -176,13 +176,13 @@ Weights and norms live in one exported constant in `src/lib/metrics/score.ts`, s
 The fixture's timestamps are UTC and cogload buckets by local time, so pin the zone to get these exact hours:
 
 ```bash
-TZ=UTC bun src/cli/index.ts --projects tests/fixtures/busy-week --to 2026-09-20 --no-color
+TZ=UTC bun src/cli/index.ts --projects tests/fixtures/busy-week/projects --to 2026-09-20 --no-color
 ```
 
 That prints the week grid in the README. One day of it, with the weighted parts behind each index:
 
 ```bash
-TZ=UTC bun src/cli/index.ts 2026-09-14 --projects tests/fixtures/busy-week --explain --no-color
+TZ=UTC bun src/cli/index.ts 2026-09-14 --projects tests/fixtures/busy-week/projects --explain --no-color
 ```
 
 ```

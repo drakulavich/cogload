@@ -102,7 +102,7 @@ The level and session tables always print all their rows, with `0` hours and
 `-` for a mean (the fixture in 1g has no hour with three or four sessions).
 
 A window with no hour scored prints two lines and exits 0.
-`TZ=UTC cogload trend --projects tests/fixtures/busy-week --from 2026-01-01 --to 2026-01-02`:
+`TZ=UTC cogload trend --projects tests/fixtures/busy-week/projects --from 2026-01-01 --to 2026-01-02`:
 
 ```
 Thu 01/01 to Fri 02/01, 2 days: 0 hours with a session, 0h00 active
@@ -211,7 +211,7 @@ no output reproduces the issue's 130, 109 and 108 capped hours any more.
 
 ### 1g. Definition of Done
 
-- `TZ=UTC bun src/cli/index.ts trend --projects tests/fixtures/busy-week --days 7 --to 2026-09-20 --no-color`
+- `TZ=UTC bun src/cli/index.ts trend --projects tests/fixtures/busy-week/projects --days 7 --to 2026-09-20 --no-color`
   prints, as its first blocks:
 
   ```
@@ -236,10 +236,10 @@ no output reproduces the issue's 130, 109 and 108 capped hours any more.
 
   Today it exits 2 with
   `cogload: unknown command trend (try today, yesterday, a date, card or status)`.
-- `TZ=UTC bun src/cli/index.ts trend --projects tests/fixtures/busy-week --days 7 --to 2026-09-20 --json > out; jq -c '[.hours, .activeMin, .levels, (.bySessions | length), .bySessions[2].mean]' out`
+- `TZ=UTC bun src/cli/index.ts trend --projects tests/fixtures/busy-week/projects --days 7 --to 2026-09-20 --json > out; jq -c '[.hours, .activeMin, .levels, (.bySessions | length), .bySessions[2].mean]' out`
   prints `[22,1270,{"Calm":15,"Warming":3,"Heating":1,"Fried":3},5,null]`.
   Today the run exits 2, `out` is empty, and jq prints nothing.
-- `TZ=UTC bun src/cli/index.ts trend --projects tests/fixtures/busy-week --from 2026-01-01 --to 2026-01-02 --no-color`
+- `TZ=UTC bun src/cli/index.ts trend --projects tests/fixtures/busy-week/projects --from 2026-01-01 --to 2026-01-02 --no-color`
   prints exactly the two lines of 1b and exits 0. Today it exits 2 with the
   unknown-command line.
 - `bun src/cli/index.ts --help > out; grep -c 'cogload trend' out` prints 1.
@@ -296,7 +296,7 @@ after the `no … today` line and before the as-of line:
   N× beside a part: it is at its cap, with N times what fills it
 ```
 
-The fixture's day, `TZ=UTC bun src/cli/index.ts 2026-09-14 --projects tests/fixtures/busy-week --explain --no-color`
+The fixture's day, `TZ=UTC bun src/cli/index.ts 2026-09-14 --projects tests/fixtures/busy-week/projects --explain --no-color`
 in a terminal, header and 12:00 row:
 
 ```
@@ -347,7 +347,7 @@ context switches`).
 
 ### 2f. Definition of Done
 
-- `script -q out env TZ=UTC bun src/cli/index.ts 2026-09-14 --projects tests/fixtures/busy-week --explain --no-color; grep -cF '   25 1.0×   15 2.8×   30 2.9×       6.9   10 5.9×     0' out`
+- `script -q out env TZ=UTC bun src/cli/index.ts 2026-09-14 --projects tests/fixtures/busy-week/projects --explain --no-color; grep -cF '   25 1.0×   15 2.8×   30 2.9×       6.9   10 5.9×     0' out`
   prints 1, and `grep -c 'N× beside a part' out` prints 1. Today both print
   0 and grep exits 1. `script` gives the run a terminal: in a pipe the day
   prints JSON.
