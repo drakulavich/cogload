@@ -129,16 +129,13 @@ describe("week grid", () => {
   test("the totals line compacts counts from 10 000 up", async () => {
     // Mutation this pins: dropping formatCount from any of the four counts
     // (prompts, reports, decisions, sessions at once) in the totals line.
-    const files = Array.from({ length: 10_000 }, (_, i) => {
+    const lines = Array.from({ length: 10_000 }, (_, i) => {
       const sid = `aaaaaaaa-1111-4111-8111-${String(i).padStart(12, "0")}`;
-      return transcript(
-        [prompt("2026-09-14T13:00:00.000Z", sid), teammate("2026-09-14T13:01:00.000Z", sid), interrupt("2026-09-14T13:02:00.000Z", sid)],
-        `p/${sid}.jsonl`,
-      );
-    });
-    const totals = renderWeek(await reportDays(files, { to: "2026-09-20", days: 7 }), false).split("\n")[10];
+      return [prompt("2026-09-14T13:00:00.000Z", sid), teammate("2026-09-14T13:01:00.000Z", sid), interrupt("2026-09-14T13:02:00.000Z", sid)];
+    }).flat();
+    const totals = renderWeek(await reportDays([transcript(lines)], { to: "2026-09-20", days: 7 }), false).split("\n")[10];
     expect(totals).toBe("  0h05 active   10k prompts   10k reports   10k decisions   10k sessions at once");
-  }, 30_000);
+  });
 });
 
 describe("day table", () => {
