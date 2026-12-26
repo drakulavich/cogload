@@ -218,6 +218,21 @@ function cacheOn(db: Database, parser: Uint8Array, path: string): TranscriptCach
   const opened = fileId(path);
   // Rows whose events did not decode: the conditional upsert would keep them.
   const broken: { dev: number; ino: number }[] = [];
+  const replace = (): boolean => {
+    try {
+      db.close();
+    } catch {}
+    try {
+      // Only the file this run opened: a different one at the path is
+      // another run's fresh cache. Unlinking a file another run still has
+      // open is fine for a cache: its descriptors stay valid, its writes are lost.
+      if (opened !== null && fileId(path) === opened) remove(path);
+      db = connect(path);
+      return true;
+    } catch {
+      return false;
+    }
+  };
   return {
     async hits(entries, cutoffMs) {
       const found = new Map<string, Event[]>();
@@ -249,20 +264,7 @@ function cacheOn(db: Database, parser: Uint8Array, path: string): TranscriptCach
       } catch (e) {
         found.clear();
         broken.length = 0;
-        if (!replaceable(e)) {
-          failed = true;
-          return null;
-        }
-        try {
-          db.close();
-        } catch {}
-        try {
-          // Only the file this run opened: a different one at the path is
-          // another run's fresh cache. Unlinking a file another run still has
-          // open is fine for a cache: its descriptors stay valid, its writes are lost.
-          if (opened !== null && fileId(path) === opened) remove(path);
-          db = connect(path);
-        } catch {
+        if (!replaceable(e) || !replace()) {
           failed = true;
           return null;
         }
