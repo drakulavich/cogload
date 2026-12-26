@@ -16,7 +16,7 @@ beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), "cogload-verbose-"));
   cwd = await mkdtemp(join(tmpdir(), "cogload-verbose-cwd-"));
   home = await mkdtemp(join(tmpdir(), "cogload-verbose-home-"));
-  // trend reads this log outside the report's own steps: long enough to show a gap between two rows.
+  // trend reads this log after the report's own steps: 100 000 lines take it over 5 ms on any machine.
   const rest = `${JSON.stringify({ at: "2026-09-14T13:00:00.000Z", event: "start" })}\n`;
   await Bun.write(join(home, ".claude", "cogload", "rests.jsonl"), rest.repeat(100_000));
   await writeTree(root, [
@@ -98,6 +98,11 @@ describe("--verbose", () => {
     const total = rows.pop()!;
     const sum = rows.reduce((n, ms) => n + ms, 0);
     expect(Math.abs(total - sum)).toBeLessThanOrEqual((rows.length + 1) / 2); // each number is rounded on its own
+  });
+
+  test("the time trend takes after the report is in the print row", async () => {
+    const r = await run("trend", "--verbose");
+    expect(Number(/(\d+) ms$/.exec(lineOf(r.err, "print")!)![1])).toBeGreaterThan(5);
   });
 
   test("status adds the write of its file", async () => {
