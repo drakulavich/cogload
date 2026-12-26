@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { files, openedWithin, runInTerminal, useCardCli } from "../helpers/card-cli.ts";
+import { files, openedWithin, runInTerminal, startedOpener, startedSh, useCardCli } from "../helpers/card-cli.ts";
 
 useCardCli();
 
@@ -9,6 +9,7 @@ describe("cogload card", () => {
     expect(r.code).toBe(0);
     const lines = await openedWithin(2000);
     expect(lines).toHaveLength(1);
+    expect(await startedSh()).toBe(true);
     expect(lines[0]!.startsWith("/")).toBe(true);
     expect(lines[0]!.endsWith("/-card.html")).toBe(true);
   }, 10_000);
@@ -21,14 +22,14 @@ describe("cogload card", () => {
       expect(r.out).not.toContain("drawing"); // a page is written, not drawn
       expect(await files()).toEqual(["c.html"]);
     }
-    expect(await openedWithin(2000)).toEqual([]);
+    expect(await startedOpener()).toBe(false);
   }, 20_000);
 
   test("--verbose leaves the wait for an answer out of the total", async () => {
-    const r = await runInTerminal("n\r", ["card", "--to", "2026-09-20", "--out", "c.html", "--verbose"], 3000);
+    const r = await runInTerminal("n\r", ["card", "--to", "2026-09-20", "--out", "c.html", "--verbose"], 300);
     expect(r.code).toBe(0);
-    const total = Number(/^total\s+(\d+) ms/m.exec(r.out)?.[1]);
-    expect(total).toBeGreaterThan(0);
-    expect(total).toBeLessThan(3000);
+    const ms = Object.fromEntries([...r.out.matchAll(/^(\w+) .* (\d+) ms\r?$/gm)].map((m) => [m[1], Number(m[2])]));
+    expect(ms.total).toBeGreaterThan(0);
+    expect(ms.print).toBeLessThan(300); // the rows add up to the total, so a wait counted anywhere after the render is here
   }, 20_000);
 });

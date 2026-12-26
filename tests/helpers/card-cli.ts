@@ -43,6 +43,11 @@ export async function openedWithin(ms: number): Promise<string[]> {
   return opened();
 }
 
+// cogload waits for the `sh` that starts a program, so the answer is final once cogload has exited.
+export const startedSh = () => Bun.file(`${log}.sh`).exists();
+// The opener's own log catches one started without `sh`.
+export const startedOpener = async () => (await startedSh()) || (await opened()).length > 0;
+
 // A run that exits without asking returns at once: a missing question fails an assertion.
 export async function runInTerminal(answer: string, args: string[], answerAfterMs = 0): Promise<{ code: number; out: string }> {
   let out = "";
@@ -77,7 +82,7 @@ export async function runInTerminal(answer: string, args: string[], answerAfterM
 export async function runHalfTerminal(script: string, args: string[], limitMs = 5000): Promise<{ code: number | null; out: string }> {
   let out = "";
   const decoder = new TextDecoder();
-  const p = Bun.spawn(["sh", "-c", script, CLI, "--projects", projects, ...args], {
+  const p = Bun.spawn(["/bin/sh", "-c", script, CLI, "--projects", projects, ...args], {
     cwd,
     env: {
       ...process.env,
@@ -133,8 +138,13 @@ export function useCardCli(): void {
     for (const name of ["open", "xdg-open"]) {
       await writeFile(join(bin, name), '#!/bin/sh\nprintf \'%s\\n\' "$@" >> "$COGLOAD_TEST_LOG"\n', { mode: 0o755 });
     }
+    await writeFile(join(bin, "sh"), '#!/bin/sh\nprintf started >> "$COGLOAD_TEST_LOG.sh"\nexec /bin/sh "$@"\n', { mode: 0o755 });
+    Bun.spawnSync([join(bin, "sh"), "-c", ":"], { env: { ...process.env, COGLOAD_TEST_LOG: log } });
     Bun.spawnSync([join(bin, "open"), "warm"], { env: { ...process.env, COGLOAD_TEST_LOG: log } });
   });
   afterAll(() => rm(bin, { recursive: true, force: true }));
-  beforeEach(() => rm(log, { force: true }));
+  beforeEach(async () => {
+    await rm(log, { force: true });
+    await rm(`${log}.sh`, { force: true });
+  });
 }
