@@ -505,6 +505,25 @@ describe("a transcript that grew", () => {
     expect(bucket(out, "2026-09-14", 10)).toMatchObject({ prompts: 4, outputTokens: 120, questions: 1, modeSwitches: 1 });
   }, 30_000);
 
+  test.each([
+    [
+      "mode switches wait for the first timestamp",
+      mode(A, "default") + "\n" + mode(A, "plan") + "\n",
+      prompt(at(2), A) + "\n",
+      { prompts: 1, modeSwitches: 1 },
+    ],
+    ["the first line has a byte order mark and no newline yet", "\ufeff" + prompt(at(1), A), "\n" + prompt(at(2), A) + "\n", { prompts: 2 }],
+    ["a byte order mark is not at the start of the file", prompt(at(1), A) + "\n", "\ufeff" + prompt(at(2), A) + "\n", { prompts: 1 }],
+  ])("%s: it counts as in one read", async (_, first, more, counts) => {
+    const { home, projects, file } = await big();
+    await writeFile(file, first);
+    await spawn(home, projects);
+    await appendFile(file, more);
+    const run = await spawn(home, projects);
+    expect(bucket(run.out, "2026-09-14", 10)).toMatchObject(counts);
+    expect(run.out).toBe((await uncached(projects)).out);
+  });
+
   test("one appended to while it was read is resumed by the next run", async () => {
     const { home, projects, file } = await big();
     const preload = join(home, "append.ts");
@@ -543,14 +562,12 @@ fs.promises.open = async (path, ...rest) => {
       "cut, then grown past its old size",
       (text: string) => text.split("\n").slice(0, 4).join("\n") + "\n" + [5, 6, 7].map((m) => prompt(at(m), A) + "\n").join(""),
     ],
+    ["edited earlier and no longer than it was", (text: string) => text.replace(at(0), "2026-09-14T12:00:00.000Z")],
     ["edited in its last 4 KiB", (text: string) => text.replace(at(2), "2026-09-14T12:02:00.000Z") + prompt(at(5), A) + "\n"],
   ])("%s, it is read whole", async (_, change) => {
     const { home, projects, file } = await big(prompt(at(2), A));
     await spawn(home, projects);
-    const before = await readFile(file, "utf8");
-    const after = change(before);
-    expect(after.length).toBeGreaterThan(before.length);
-    await writeFile(file, after);
+    await writeFile(file, change(await readFile(file, "utf8")));
     const run = await spawn(home, projects, "--verbose");
     expect([megabytes(run.err), run.out]).toEqual(["1.0", (await uncached(projects)).out]);
   });
@@ -572,7 +589,7 @@ fs.promises.open = async (path, ...rest) => {
   }, 30_000);
 
   test.each([
-    ["an older cogload rewrote", "UPDATE transcript SET parser = x'00', size = size + 1, events = x'00'"],
+    ["an older cogload rewrote", "UPDATE transcript SET parser = x'00', events = CAST('{\"sessions\":[],\"events\":[]}' AS BLOB)"],
     ["has another window than the state", "UPDATE transcript SET from_ms = from_ms - 1"],
     ["has another size than the state", "UPDATE transcript SET size = size - 1"],
   ])("a row that %s is not resumed", async (_, rewrite) => {
