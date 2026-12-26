@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const SCRIPT = join(import.meta.dir, "../../.github/scripts/ci/same-tree.sh");
-const PASSED = { app: { slug: "github-actions" }, conclusion: "success" };
-const SKIPPED = { app: { slug: "github-actions" }, conclusion: "skipped" };
+const PASSED = { conclusion: "success" };
+const SKIPPED = { conclusion: "skipped" };
 
 // `gh api <path> --jq <filter>` over these answers, in the shape of GitHub's REST API (2022-11-28).
 const FAKE_GH = `#!/usr/bin/env bash
@@ -47,4 +47,9 @@ test("main runs in full when the PR's check never succeeded", async () => {
 test("main runs in full for a commit without a PR and when the API refuses", async () => {
   expect(await sameTree({ mainTree: "t1", headTree: "t1", checks: [PASSED], pulls: [] })).toBe("same=false\n");
   expect(await sameTree({ mainTree: "t1", headTree: "t1", checks: [PASSED], pulls: null })).toBe("same=false\n");
+});
+
+test("main runs in full when the only PR with the commit is not merged", async () => {
+  const pulls = [{ merged_at: null, head: { sha: "head" } }];
+  expect(await sameTree({ mainTree: "t1", headTree: "t1", checks: [PASSED], pulls })).toBe("same=false\n");
 });

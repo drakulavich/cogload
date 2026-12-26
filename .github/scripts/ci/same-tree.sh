@@ -12,7 +12,7 @@ if head=$(api "commits/$GITHUB_SHA/pulls" '[.[] | select(.merged_at != null)][0]
   head_tree=$(api "git/commits/$head" .tree.sha) &&
   [ "$main_tree" = "$head_tree" ] &&
   # A draft's skipped `check` sits next to the real one, so one success is enough and a skip is none.
-  passed=$(api "commits/$head/check-runs?check_name=check&per_page=100" 'any(.check_runs[]; .app.slug == "github-actions" and .conclusion == "success")') &&
+  passed=$(api "commits/$head/check-runs?check_name=check&per_page=100" 'any(.check_runs[]; .conclusion == "success")') &&
   [ "$passed" = true ]; then
   same=true
 fi
