@@ -27,7 +27,7 @@ declare module "claude-code" {
       refusalShown: boolean;
       pending: number;
       promptAt: number;
-      typedAt: number;
+      hereAt: number;
     };
   }
 }

@@ -11,7 +11,7 @@ const queued = atom({ plugin: "cognitive-load", key: "queued" } as const, false)
 const refusalShown = atom({ plugin: "cognitive-load", key: "refusalShown" } as const, false);
 const pending = atom({ plugin: "cognitive-load", key: "pending" } as const, 0);
 const promptAt = atom({ plugin: "cognitive-load", key: "promptAt" } as const, 0);
-const typedAt = atom({ plugin: "cognitive-load", key: "typedAt" } as const, 0);
+const hereAt = atom({ plugin: "cognitive-load", key: "hereAt" } as const, 0);
 
 const LEVELS = ["Calm", "Warming", "Heating", "Fried"] as const;
 const COLOR: Record<Level, string> = { Calm: "success", Warming: "warning", Heating: "#ff8700", Fried: "red" };
@@ -447,11 +447,16 @@ const sendQueued = async ($: EngineInterface, isTurnRunning: boolean) => {
   $.clock.after(0, () => void $.prompt.fill({ text: "", mode: "replace" }));
 };
 
-// streakMin is still 0 half a minute after a prompt, so a prompt within restMin of the reading counts too.
+// streakMin is still 0 half a minute after a prompt, so an act within restMin of the reading counts too.
 const isAway = async ($: EngineInterface, s: Status, isTurnRunning: boolean): Promise<boolean> => {
   const asOf = Date.parse(s.asOf);
-  if (s.streakMin > 0 || s.level === "Fried" || asOf - (await read($, typedAt)) <= s.restMin * 60_000) return false;
+  if (s.streakMin > 0 || s.level === "Fried" || asOf - (await read($, hereAt)) <= s.restMin * 60_000) return false;
   return s.index === null ? !isTurnRunning : (await $.clock.now()) - asOf < AWAY_MS;
+};
+
+const markHere = async ($: EngineInterface) => {
+  const now = await $.clock.now();
+  await update($, hereAt, () => now);
 };
 
 const readAfterTurn = async ($: EngineInterface) => {
@@ -511,6 +516,27 @@ export const register: Register = (on, options) => {
     return result;
   });
 
+  on("command.run", async ($, e, next) => {
+    if (HELD.includes(e.origin.kind)) await markHere($);
+    return next(e);
+  });
+
+  // A `!` command raises no prompt.submit: its row is the only sign, and a command a plugin runs has the origin `plugin`.
+  on("session.append", { door: "command", origin: { kind: "unclassified" } }, async ($, e, next) => {
+    await markHere($);
+    return next(e);
+  });
+
+  on("classic.Interrupt", { source: "user" }, async ($, e, next) => {
+    await markHere($);
+    return next(e);
+  });
+
+  on("classic.PostToolUse", { tool_name: ["AskUserQuestion", "ExitPlanMode"] }, async ($, e, next) => {
+    await markHere($);
+    return next(e);
+  });
+
   on("command.run", { command: "cogload" }, async ($) => {
     const r = await run($, ["today", "--json"]);
     if (r === "not found") return { text: MISSING };
@@ -542,7 +568,7 @@ export const register: Register = (on, options) => {
     // Not awaited: a slow or stuck store write never holds up the prompt.
     countOffHours($, hours, e.origin.kind === "bridge").catch(() => {});
     const now = await $.clock.now();
-    await update($, typedAt, () => now);
+    await markHere($);
     const until = await restUntil($, now);
     const pass = async (prompt: typeof e) => {
       const result = await next(prompt);
