@@ -80,7 +80,7 @@ export async function report(o: ReportOptions, timing?: Timing, cache?: Transcri
         continue;
       }
       bytes += r.bytes.length;
-      // Parsed here, so at most READERS files are in memory at once.
+      // Parsed here, so the raw bytes of at most READERS files are in memory at once.
       const events = parseTranscript(r.bytes.toString("utf8"), cutoffMs);
       reads.set(entry.path, { events, fresh: r.stable && { entry: r.stable, tail: tailHash(r.bytes), fromMs: cutoffMs, events } });
     }
