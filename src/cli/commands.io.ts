@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { CardWriteError, cardData, cardHtml, loadAssets, openCard, renderCard, sentenceText } from "../lib/card/index.ts";
 import { trendOf } from "../lib/metrics/index.ts";
-import { report, type Timing } from "../lib/report/index.ts";
+import { lap, report, type Timing } from "../lib/report/index.ts";
 import { appendFocus, appendRest, readRests, terminalInFront } from "../lib/rests/index.ts";
 import { renderStatus, statusOf, streakFrom, writeStatus } from "../lib/status/index.ts";
 import { renderDay, renderJson, renderTrend, renderWeek } from "../lib/text/index.ts";
@@ -40,9 +40,8 @@ export async function focus(a: Args): Promise<number> {
 export async function status(a: Args, now: Date, cache: TranscriptCache | null, timing?: Timing): Promise<number> {
   const days: Day[] = await report({ projects: a.projects, to: a.to, days: a.days, now, streakFrom: streakFrom(now) }, timing, cache);
   const line = renderStatus(statusOf(days[0]!, now));
-  const t = performance.now();
   await writeStatus(line, process.env);
-  if (timing) timing.writeMs = performance.now() - t;
+  if (timing) timing.writeMs = lap(timing);
   process.stdout.write(line);
   return 0;
 }
@@ -122,7 +121,6 @@ export async function card(a: Args, now: Date, cache: TranscriptCache | null, ti
   // The browser engine takes seconds; a person at a terminal is told why it waits.
   const note = process.stderr.isTTY && !/\.html$/i.test(target.path);
   if (note) process.stderr.write("drawing the card…");
-  const t = performance.now();
   try {
     await renderCard(cardHtml(data, await loadAssets()), target.path);
   } catch (e) {
@@ -134,10 +132,10 @@ export async function card(a: Args, now: Date, cache: TranscriptCache | null, ti
   if (timing)
     timing.render = {
       format: target.path.slice(target.path.lastIndexOf(".") + 1).toLowerCase(),
-      ms: performance.now() - t,
+      ms: lap(timing),
     };
   console.log(`${data.name}: ${sentenceText(data.sentence)}\nwrote ${target.label}`);
-  if (timing) timing.totalMs = performance.now(); // the wait for an answer is not cogload's time
+  if (timing) timing.printMs = lap(timing); // the wait for an answer is not cogload's time
   if (process.stdin.isTTY && process.stdout.isTTY && process.platform !== "win32") {
     await discardTypedInput();
     process.stdout.write("open it? [Y/n] ");

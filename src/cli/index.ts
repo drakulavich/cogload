@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { cpus, homedir } from "node:os";
 import { join } from "node:path";
 import { openCache } from "../lib/transcripts/index.ts";
-import type { Timing } from "../lib/report/index.ts";
+import { lap, type Timing } from "../lib/report/index.ts";
 import { HelpRequested, HINT, parseArgs, USAGE, UsageError, VersionRequested } from "./args.ts";
 import { card, focus, rest, status, table, trend } from "./commands.io.ts";
 import { timingLines } from "./timing.ts";
@@ -29,7 +29,6 @@ function runEnv() {
     platform: process.platform,
     arch: process.arch,
     cpus: cpus().length,
-    nowMs: performance.now(),
   };
 }
 
@@ -39,10 +38,10 @@ async function main(): Promise<number> {
   const a = parseArgs(argv, now, process.env, process.stdout.isTTY === true, join(homedir(), ".claude", "projects"));
   if (a.command === "rest") return rest(a);
   if (a.command === "focus") return focus(a);
-  const timing = a.verbose ? ({ startMs: performance.now() } as Timing) : undefined;
-  const t = performance.now();
+  const startMs = performance.now();
+  const timing = a.verbose ? ({ startMs, markMs: startMs } as Timing) : undefined;
   const cache = a.cache ? openCache(process.env) : null;
-  if (timing && a.cache) timing.openMs = performance.now() - t;
+  if (timing && a.cache) timing.openMs = lap(timing);
   try {
     const code =
       a.command === "card"
@@ -52,7 +51,10 @@ async function main(): Promise<number> {
           : a.command === "status"
             ? await status(a, now, cache, timing)
             : await table(a, now, cache, timing);
-    if (timing) process.stderr.write(timingLines(timing, runEnv()));
+    if (timing) {
+      timing.printMs ??= lap(timing);
+      process.stderr.write(timingLines(timing, runEnv()));
+    }
     return code;
   } finally {
     cache?.close();
