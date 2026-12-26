@@ -760,13 +760,23 @@ describe("away", () => {
     expect(runCount).toBe(1);
   };
 
-  test("with an index and a streak of 0, five minutes of ticks run cogload once", async ($, on) => {
+  test("with an index and a streak of 0, only the fourth minute's tick runs cogload", async ($, on) => {
     await open($, on, now(AFTER, { index: 20, streakMin: 0 }));
-    await clock.advance(4 * MIN);
+    await clock.advance(3 * MIN);
     expect(runCount).toBe(1);
     expect(await band($)).toBe("● Calm · active for 6h00");
     await clock.advance(MIN);
     expect(runCount).toBe(2);
+  });
+
+  test("one failed run after a reused reading keeps the band", async ($, on) => {
+    const good = now(AFTER, { index: 20, streakMin: 0 }) as () => Partial<Answer>;
+    await open($, on, () => (runCount === 2 ? { exitCode: 1 } : good()));
+    for (let minute = 1; minute <= 6; minute++) {
+      await clock.advance(MIN);
+      expect(await band($)).toBe("● Calm · active for 6h00");
+    }
+    expect(runCount).toBe(3);
   });
 
   test("with a streak of 1, each tick runs cogload", async ($, on) => {
@@ -806,13 +816,13 @@ describe("away", () => {
     expect(await band($)).toBe("");
   });
 
-  test("an agent's turn that ends on a reading with an index runs nothing, and after five minutes runs", async ($, on) => {
+  test("an agent's turn that ends on a reading with an index runs nothing, and one after 3.5 minutes runs", async ($, on) => {
     await open($, on, now(AFTER, { index: 20, streakMin: 0 }));
     await clock.advance(2 * MIN);
     await turnStart($);
     await turn($);
     expect(runCount).toBe(1);
-    await clock.advance(2 * MIN + 45_000);
+    await clock.advance(MIN + 45_000);
     await turn($);
     expect(runCount).toBe(2);
   });
@@ -846,7 +856,7 @@ describe("away", () => {
     await typed($, "one");
     await clock.advance(11 * MIN);
     const runs = runCount;
-    await clock.advance(4 * MIN);
+    await clock.advance(3 * MIN);
     expect(runCount).toBe(runs);
   });
 

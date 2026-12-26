@@ -72,18 +72,20 @@ memory; the store gets no new key.
 | Stored reading | Minute tick | End of a turn |
 |---|---|---|
 | none, or not away | as above: reused under 60 s, else a run | a run |
-| away, with an index | reused while `now - asOf` is under 4.5 minutes, else a run | the same |
+| away, with an index | reused while `now - asOf` is under 3.5 minutes, else a run | the same |
 | away, index `null`, a turn running here | as not away | - |
 | away, index `null`, no turn running | reused at any age: no run | a run |
 
 A reused reading is taken as any other: it redraws the band, so a rest's
 countdown and the off-hours text still move each minute. A session's start
-always runs. An index of `null` draws no band, and stays `null` until someone
+always runs. 3.5 minutes leaves a second tick before the reading is five minutes
+old, so one failed run does not blank the band. An index of `null` draws no band, and stays `null` until someone
 or some agent acts.
 
 | Input | Expected |
 |---|---|
-| Streak 0, index 20, nobody types; ticks at 1, 2, 3, 4, 5 min | One run, at 5 min |
+| Streak 0, index 20, nobody types; ticks at 1, 2, 3, 4 min | One run, at 4 min |
+| The same, and the run at 4 min fails | The band stays; a run at 5 min |
 | Streak 0, index `null`, no turn; an hour of ticks | No run |
 | The same reading, from yesterday | No run, no band |
 | Streak 0, index `null`, and a turn that ends two minutes after the reading | A run at its end |
@@ -100,17 +102,17 @@ What comes later than it did, and by how much:
 - The other open sessions learn of a first prompt from the session it was
   typed in, one tick later than from a run of their own.
 - An answer to an agent's question, a rejected or an interrupted tool call is
-  no prompt: after ten minutes away it shows at the next run, up to five
+  no prompt: after ten minutes away it shows at the next run, up to four
   ticks later. A streak's rest is not later for it: `restAt` comes from the
   transcript, and a streak above 0 is read each minute.
 - With nobody there, an agent's output alone that lifts the index to Fried
-  starts that rest up to five ticks later.
+  starts that rest up to four ticks later.
 - With no index and no turn, an open session sees work done only in sessions
   without the plugin when a prompt is typed in it, or a turn ends in it.
 - `~/.claude/cogload/status.json` is written by these runs, so it ages with
   them. Its readers judge `asOf` and start a run of their own.
 - When `cogload` fails while nobody is there, the band goes at the fifth or
-  sixth tick after the last good reading, as before, but only one or two runs
+  sixth tick after the last good reading, as before, but only two or three runs
   were tried by then, not five.
 
 ## Tech Stack

@@ -318,7 +318,7 @@ const toastOnce = async ($: EngineInterface, key: string, text: string) => {
 const RUN_TIMEOUT_MS = 10_000;
 const REFRESH_MS = 60_000;
 const STALE_MS = 5 * 60_000;
-const AWAY_MS = 4.5 * 60_000;
+const AWAY_MS = 3.5 * 60_000;
 
 const weekLine = async ($: EngineInterface, now: number): Promise<string | null> => {
   const rests = await restsSince($, weekStart(now) - 1);
