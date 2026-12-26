@@ -1,5 +1,6 @@
 import type { On } from "claude-code";
 import { describe, expect, test } from "claude-code/testing";
+import type { Engine } from "claude-code/testing";
 import {
   METRICS,
   SURFACES,
@@ -31,6 +32,7 @@ import {
   engine,
   start,
   turnOnly,
+  turnStart,
   turn,
   mount,
   band,
@@ -742,6 +744,167 @@ describe("a stale reading", () => {
     await clock.advance(5 * 60_000);
     expect(await band($)).toBe("");
     expect(await typed($, "next")).toEqual(DROP(NOW + REST_MS));
+  });
+});
+describe("away", () => {
+  const MIN = 60_000;
+  // cogload's own line, taken now.
+  const now =
+    (at: string, fields: Record<string, unknown> = {}): Run =>
+    () =>
+      edited(at, { asOf: iso(clock.now()), ...fields });
+  const open = async ($: Engine, on: On, run: Run, store: Record<string, unknown> = {}) => {
+    engine(on, [run], [], [], { welcomed: true, ...store });
+    await clock.set(Date.parse(AFTER));
+    await start($);
+    expect(runCount).toBe(1);
+  };
+
+  test("with an index and a streak of 0, only the fourth minute's tick runs cogload", async ($, on) => {
+    await open($, on, now(AFTER, { index: 20, streakMin: 0 }));
+    await clock.advance(3 * MIN);
+    expect(runCount).toBe(1);
+    expect(await band($)).toBe("● Calm · active for 6h00");
+    await clock.advance(MIN);
+    expect(runCount).toBe(2);
+  });
+
+  test("one failed run after a reused reading keeps the band", async ($, on) => {
+    const good = now(AFTER, { index: 20, streakMin: 0 }) as () => Partial<Answer>;
+    await open($, on, () => (runCount === 2 ? { exitCode: 1 } : good()));
+    for (let minute = 1; minute <= 6; minute++) {
+      await clock.advance(MIN);
+      expect(await band($)).toBe("● Calm · active for 6h00");
+    }
+    expect(runCount).toBe(3);
+  });
+
+  test("with a streak of 1, each tick runs cogload", async ($, on) => {
+    await open($, on, now(AFTER, { index: 20, streakMin: 1 }));
+    await clock.advance(4 * MIN);
+    expect(runCount).toBe(5);
+  });
+
+  test("a Fried reading is a minute old at most", async ($, on) => {
+    await open($, on, now(FRIED, { level: "Fried", index: 80, streakMin: 0, restAt: null }));
+    await clock.advance(4 * MIN);
+    expect(runCount).toBe(5);
+  });
+
+  test("with no index and no turn, a tick runs cogload once in 30 minutes", async ($, on) => {
+    await open($, on, now(EMPTY_DAY, { index: null, streakMin: 0 }));
+    await clock.advance(29 * MIN);
+    expect(runCount).toBe(1);
+    expect(await band($)).toBe("");
+    await clock.advance(MIN);
+    expect(runCount).toBe(2);
+    await clock.advance(29 * MIN);
+    expect(runCount).toBe(2);
+  });
+
+  test("with no index and a turn running, each tick runs cogload", async ($, on) => {
+    await open($, on, now(EMPTY_DAY, { index: null, streakMin: 0 }));
+    await turnStart($);
+    await clock.advance(4 * MIN);
+    expect(runCount).toBe(5);
+  });
+
+  test("forty minutes of slash commands alone, begun just after a reading with no index, start the rest on time", async ($, on) => {
+    const begin = Date.parse(AFTER) + 1000;
+    const store: Record<string, unknown> = { welcomed: true };
+    const streak = now(CALM_20, { index: 5 }) as () => Partial<Answer>;
+    const working = () => {
+      const { asOf, ...rest } = JSON.parse(streak().stdout ?? "");
+      return {
+        stdout: JSON.stringify({ ...rest, asOf, streakMin: Math.round((clock.now() - begin) / MIN), restAt: iso(begin + 40 * MIN) }),
+      };
+    };
+    const empty = now(EMPTY_DAY, { index: null }) as () => Partial<Answer>;
+    engine(on, [Object.assign(() => (clock.now() < begin ? empty() : working()), { from: AFTER })], [], [], store);
+    await start($);
+    for (let minute = 1; minute <= 40; minute++) {
+      await clock.advance(MIN);
+      if (minute % 5 === 0) await cogload($);
+    }
+    expect(store.restUntil).toBe(undefined);
+    await clock.advance(MIN);
+    expect(store.restUntil).toBe(Date.parse(AFTER) + 41 * MIN + REST_MS);
+  });
+
+  test("a prompt is not held up by a write of its time that never lands", async ($, on) => {
+    on("state.set", { plugin: "cognitive-load", key: "hereAt" }, () => new Promise<never>(() => {}));
+    await open($, on, now(AFTER, { index: 20, streakMin: 0 }));
+    expect(await typed($, "back")).toEqual({ text: "back" });
+  });
+
+  test("yesterday's reading with no index runs once and draws nothing", async ($, on) => {
+    const store: Record<string, unknown> = {};
+    engine(on, [now(EMPTY_DAY, { index: null })], [], [], store);
+    await clock.set(Date.parse(EMPTY_DAY) + DAY_MS);
+    await start($);
+    store.liveReading = JSON.parse(recorded(EMPTY_DAY));
+    await clock.advance(5 * MIN);
+    expect(runCount).toBe(2);
+    expect(await band($)).toBe("");
+  });
+
+  test("a turn that ends on a reading with an index runs nothing, and one after 3.5 minutes runs", async ($, on) => {
+    await open($, on, now(AFTER, { index: 20, streakMin: 0 }));
+    await clock.advance(2 * MIN);
+    await turnStart($);
+    await turn($);
+    expect(runCount).toBe(1);
+    await clock.advance(MIN + 45_000);
+    await turn($);
+    expect(runCount).toBe(2);
+  });
+
+  test("a turn that ends on a reading without an index runs cogload", async ($, on) => {
+    await open($, on, now(EMPTY_DAY, { index: null, streakMin: 0 }));
+    await clock.advance(2 * MIN);
+    await turnStart($);
+    await turn($);
+    expect(runCount).toBe(2);
+  });
+
+  for (const kind of ["composer", "bridge"] as const) {
+    for (const index of [20, null]) {
+      test(`after an hour away with index ${index}, a ${kind} prompt brings a run at the next tick, and at the one after`, async ($, on) => {
+        // The sessions latch is spent, so no read follows the prompt itself.
+        await open($, on, now(index === null ? EMPTY_DAY : AFTER, { index, streakMin: 0 }), { overToastAt: Date.parse(AFTER) + HOUR });
+        await clock.advance(HOUR + 50_000);
+        const runs = runCount;
+        await typed($, "back", kind);
+        await clock.advance(10_000);
+        expect(runCount).toBe(runs + 1);
+        await clock.advance(MIN);
+        expect(runCount).toBe(runs + 2);
+      });
+    }
+  }
+
+  test("ten minutes after a prompt that left no streak, the ticks slow down", async ($, on) => {
+    await open($, on, now(AFTER, { index: 20, streakMin: 0 }));
+    await typed($, "one");
+    await clock.advance(11 * MIN);
+    const runs = runCount;
+    await clock.advance(3 * MIN);
+    expect(runCount).toBe(runs);
+  });
+
+  test("another session's reading with a streak is taken at the next tick, and the runs go on each minute", async ($, on) => {
+    const store: Record<string, unknown> = {};
+    engine(on, [now(EMPTY_DAY, { index: null })], [], [], store);
+    await clock.set(Date.parse(AFTER));
+    await start($);
+    await clock.advance(20 * MIN + 30_000);
+    expect(runCount).toBe(1);
+    store.liveReading = JSON.parse(edited(CALM_20, { asOf: iso(clock.now()), restAt: null }).stdout ?? "");
+    await clock.advance(30_000);
+    expect(runCount).toBe(1);
+    expect(await band($)).toBe("● Calm · active for 15m");
+    await clock.advance(MIN);
+    expect(runCount).toBe(2);
   });
 });
 
