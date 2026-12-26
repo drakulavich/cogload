@@ -11,6 +11,7 @@ const queued = atom({ plugin: "cognitive-load", key: "queued" } as const, false)
 const refusalShown = atom({ plugin: "cognitive-load", key: "refusalShown" } as const, false);
 const pending = atom({ plugin: "cognitive-load", key: "pending" } as const, 0);
 const promptAt = atom({ plugin: "cognitive-load", key: "promptAt" } as const, 0);
+const typedAt = atom({ plugin: "cognitive-load", key: "typedAt" } as const, 0);
 
 const LEVELS = ["Calm", "Warming", "Heating", "Fried"] as const;
 const COLOR: Record<Level, string> = { Calm: "success", Warming: "warning", Heating: "#ff8700", Fried: "red" };
@@ -317,6 +318,7 @@ const toastOnce = async ($: EngineInterface, key: string, text: string) => {
 const RUN_TIMEOUT_MS = 10_000;
 const REFRESH_MS = 60_000;
 const STALE_MS = 5 * 60_000;
+const AWAY_MS = 4.5 * 60_000;
 
 const weekLine = async ($: EngineInterface, now: number): Promise<string | null> => {
   const rests = await restsSince($, weekStart(now) - 1);
@@ -445,10 +447,23 @@ const sendQueued = async ($: EngineInterface, isTurnRunning: boolean) => {
   $.clock.after(0, () => void $.prompt.fill({ text: "", mode: "replace" }));
 };
 
-const tick = async ($: EngineInterface) => {
+// streakMin is still 0 half a minute after a prompt, so a prompt within restMin of the reading counts too.
+const isAway = async ($: EngineInterface, s: Status, isTurnRunning: boolean): Promise<boolean> => {
+  const asOf = Date.parse(s.asOf);
+  if (s.streakMin > 0 || s.level === "Fried" || asOf - (await read($, typedAt)) <= s.restMin * 60_000) return false;
+  return s.index === null ? !isTurnRunning : (await $.clock.now()) - asOf < AWAY_MS;
+};
+
+const readAfterTurn = async ($: EngineInterface) => {
+  const reading = (await $.store.get("liveReading")) as Status | undefined;
+  if (reading !== undefined && (await isAway($, reading, true))) await take($, reading);
+  else await refresh($);
+};
+
+const tick = async ($: EngineInterface, isTurnRunning: boolean) => {
   const reading = (await $.store.get("liveReading")) as Status | undefined;
   const age = reading === undefined ? Number.POSITIVE_INFINITY : (await $.clock.now()) - Date.parse(reading.asOf);
-  if (reading !== undefined && age < REFRESH_MS) return take($, reading);
+  if (reading !== undefined && (age < REFRESH_MS || (await isAway($, reading, isTurnRunning)))) return take($, reading);
   if ((await refresh($)) || age < STALE_MS) return;
   await $.store.delete("liveReading");
   await update($, status, () => null);
@@ -477,7 +492,7 @@ export const register: Register = (on, options) => {
       if (isFocusLogged) logFocus($).catch(() => {});
       sendQueued($, isTurnRunning)
         .catch(() => {})
-        .then(() => tick($))
+        .then(() => tick($, isTurnRunning))
         .catch(() => {});
     });
     return result;
@@ -492,7 +507,7 @@ export const register: Register = (on, options) => {
     if (e.agentId === undefined) isTurnRunning = false;
     const result = await next(e);
     // cogload skips subagent transcripts, so a subagent's turn never changes the reading.
-    if (e.agentId === undefined) refresh($).catch(() => {});
+    if (e.agentId === undefined) readAfterTurn($).catch(() => {});
     return result;
   });
 
@@ -527,6 +542,7 @@ export const register: Register = (on, options) => {
     // Not awaited: a slow or stuck store write never holds up the prompt.
     countOffHours($, hours, e.origin.kind === "bridge").catch(() => {});
     const now = await $.clock.now();
+    await update($, typedAt, () => now);
     const until = await restUntil($, now);
     const pass = async (prompt: typeof e) => {
       const result = await next(prompt);
