@@ -6,6 +6,10 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
 permissions:
   contents: read
+# A push to main gets a group of its own, so only a PR's older run is cancelled.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 jobs:
   check:
     if: ${{ !github.event.pull_request.draft }}
@@ -23,17 +27,31 @@ jobs:
           exclude: |
             tests/fixtures/busy-week/**
       - uses: actions/checkout@v7.0.1
+      - id: tree
+        if: github.event_name == 'push'
+        run: .github/scripts/ci/same-tree.sh >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
       - uses: oven-sh/setup-bun@v2.2.0
+        if: steps.tree.outputs.same != 'true'
         with:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
+        if: steps.tree.outputs.same != 'true'
       - run: bun audit --audit-level=high
+        if: steps.tree.outputs.same != 'true'
       - run: bun run typecheck
+        if: steps.tree.outputs.same != 'true'
       - run: bun run lint
+        if: steps.tree.outputs.same != 'true'
       - run: bun tests/fixtures/busy-week.ts && git status --porcelain -- tests/fixtures/busy-week | (! grep .)
+        if: steps.tree.outputs.same != 'true'
       - run: npm install -g @anthropic-ai/claude-code
+        if: steps.tree.outputs.same != 'true'
       - run: claude plugin validate . && claude plugin validate plugin && claude plugin test plugin
+        if: steps.tree.outputs.same != 'true'
       - run: bun run test --reporter=junit --reporter-outfile=junit.xml
+        if: steps.tree.outputs.same != 'true'
         env:
           COGLOAD_REQUIRE_WEBVIEW: "1"
       - name: Upload to Flakiness.io

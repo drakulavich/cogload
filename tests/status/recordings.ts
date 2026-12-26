@@ -11,8 +11,8 @@ const S = ["aaaaaaaa-1111-4111-8111-111111111111", "bbbbbbbb-2222-4222-8222-2222
 // Each minute from `from` on, at the same second.
 const minutes = (from: string, n: number) => Array.from({ length: n }, (_, i) => new Date(Date.parse(from) + i * 60_000).toISOString());
 
-// The moments plugin/tests/register.test.ts reads `cogload status` at.
-const BUSY_WEEK_AT = [
+// The moments the tests in plugin/tests read `cogload status` at.
+export const BUSY_WEEK_AT = [
   "2026-09-14T09:04:30.000Z",
   "2026-09-14T09:19:30.000Z",
   "2026-09-14T09:20:00.000Z",
@@ -36,18 +36,18 @@ const BUSY_WEEK_AT = [
   "2026-09-18T15:37:30.000Z",
   "2026-09-18T15:39:30.000Z",
 ];
-const TWO_STREAKS_AT = minutes("2026-09-21T09:40:30.000Z", 61);
+export const TWO_STREAKS_AT = minutes("2026-09-21T09:40:30.000Z", 61);
 
 const statusLine = (day: Day | undefined, now: Date) => renderStatus(statusOf(day!, now));
 
-async function busyWeek(at: string): Promise<string> {
+export async function busyWeek(at: string): Promise<string> {
   const now = new Date(at);
   const [day] = await report({ projects: BUSY_WEEK, to: at.slice(0, 10), days: 1, now, streakFrom: streakFrom(now) }, {} as Timing);
   return statusLine(day, now);
 }
 
 // 78 minutes of work in two sessions, then a 25-minute break.
-async function afterABreak(): Promise<string> {
+export async function afterABreak(): Promise<string> {
   const run = Array.from({ length: 26 }, (_, i) => {
     const sid = S[i % 2]!;
     return [prompt(new Date(Date.UTC(2026, 9, 3, 9, i * 3)).toISOString(), sid), assistant(new Date(Date.UTC(2026, 9, 3, 9, i * 3, 40)).toISOString(), sid)];
@@ -58,7 +58,7 @@ async function afterABreak(): Promise<string> {
 }
 
 // One session prompting every five minutes, 09:00 to 09:45 and again from 10:00 to 11:00.
-async function twoStreaks(at: string): Promise<string> {
+export async function twoStreaks(at: string): Promise<string> {
   const times = [...minutes("2026-09-21T09:00:00.000Z", 46), ...minutes("2026-09-21T10:00:00.000Z", 61)].filter((t) => new Date(t).getUTCMinutes() % 5 === 0);
   const lines = times.flatMap((t) => [prompt(t, S[0]!), assistant(new Date(Date.parse(t) + 40_000).toISOString(), S[0]!)]);
   const now = new Date(at);
