@@ -14,7 +14,7 @@ file="$ANSWERS/$(printf '%s' "$2" | tr '/?&=' '____').json"
 jq -r "$4" "$file"
 `;
 
-async function sameTree(o: { mainTree: string; headTree: string; checks: unknown[]; pulls?: unknown[] | null }): Promise<string> {
+async function sameTree(o: { mainTree: string; headTree: string; checks: unknown[]; pulls?: unknown[] | null; behind?: number }): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), "cogload-same-tree-"));
   try {
     await Bun.write(join(dir, "gh"), FAKE_GH);
@@ -22,8 +22,9 @@ async function sameTree(o: { mainTree: string; headTree: string; checks: unknown
     const answer = (path: string, body: unknown) => Bun.write(join(dir, `repos_o_r_${path.replace(/[/?&=]/g, "_")}.json`), JSON.stringify(body));
     const pulls = o.pulls === undefined ? [{ merged_at: "2026-12-24T10:00:00Z", head: { sha: "head" } }] : o.pulls;
     if (pulls !== null) await answer("commits/main/pulls", pulls);
-    await answer("git/commits/main", { tree: { sha: o.mainTree } });
+    await answer("git/commits/main", { tree: { sha: o.mainTree }, parents: [{ sha: "before" }] });
     await answer("git/commits/head", { tree: { sha: o.headTree } });
+    await answer("compare/before...head", { behind_by: o.behind ?? 0 });
     await answer("commits/head/check-runs?check_name=check&per_page=100", { check_runs: o.checks });
     const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, ANSWERS: dir, GITHUB_REPOSITORY: "o/r", GITHUB_SHA: "main" };
     return Bun.spawnSync([SCRIPT], { env }).stdout.toString();
@@ -52,4 +53,8 @@ test("main runs in full for a commit without a PR and when the API refuses", asy
 test("main runs in full when the only PR with the commit is not merged", async () => {
   const pulls = [{ merged_at: null, head: { sha: "head" } }];
   expect(await sameTree({ mainTree: "t1", headTree: "t1", checks: [PASSED], pulls })).toBe("same=false\n");
+});
+
+test("main runs in full when the PR's head lacked a commit of main, so its check ran on another tree", async () => {
+  expect(await sameTree({ mainTree: "t1", headTree: "t1", checks: [PASSED], behind: 2 })).toBe("same=false\n");
 });
