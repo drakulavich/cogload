@@ -6,6 +6,10 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
 permissions:
   contents: read
+# A push to main gets a group of its own, so only a PR's older run is cancelled.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 jobs:
   check:
     if: ${{ !github.event.pull_request.draft }}
