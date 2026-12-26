@@ -41,6 +41,7 @@ export type Args = {
   json: boolean;
   out: string | null;
   projects: string;
+  projectsGiven: boolean;
   color: boolean;
   verbose: boolean;
   cache: boolean;
@@ -111,6 +112,7 @@ export function parseArgs(argv: string[], now: Date, env: Record<string, string 
     json: false,
     out: null,
     projects,
+    projectsGiven: false,
     color: isTTY && !env.NO_COLOR,
     verbose: false,
     cache: true,
@@ -185,6 +187,7 @@ export function parseArgs(argv: string[], now: Date, env: Record<string, string 
         break;
       case "--projects":
         a.projects = value();
+        a.projectsGiven = true;
         break;
       case "--from":
         from = value();

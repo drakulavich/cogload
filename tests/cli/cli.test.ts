@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { chmod, mkdtemp, rm } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assistant, interrupt, prompt, sidechain, writeTree } from "../helpers/transcript.ts";
@@ -39,6 +39,39 @@ beforeAll(async () => {
 afterAll(async () => {
   await rm(root, { recursive: true, force: true });
   await rm(home, { recursive: true, force: true });
+});
+
+describe("a projects directory with no transcripts", () => {
+  const NOTE = "cogload: no transcripts in the --projects directory: it should hold <project>/<session>.jsonl\n";
+  const at = "2026-09-14T13:00:00.000Z";
+  const empty = async (args: string[]): Promise<{ code: number; prompts: number[]; err: string }> => {
+    const base = await mkdtemp(join(tmpdir(), "cogload-cli-shape-"));
+    try {
+      await writeTree(base, [{ path: "projects/proj/a.jsonl", lines: [prompt(at, A)], mtime: at }]);
+      await mkdir(join(base, "home/.claude/projects"), { recursive: true });
+      const p = Bun.spawn(["bun", CLI, "--json", "--no-cache", "--days", "1", ...args.map((x) => x.replace("BASE", base))], {
+        stdout: "pipe",
+        stderr: "pipe",
+        env: { ...process.env, TZ: "UTC", HOME: join(base, "home") },
+      });
+      const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
+      return { code, prompts: JSON.parse(out).map((d: { totals: { prompts: number } }) => d.totals.prompts), err };
+    } finally {
+      await rm(base, { recursive: true, force: true });
+    }
+  };
+
+  test("a parent of the projects directory gets one stderr line, and the output stays", async () => {
+    expect(await empty(["--projects", "BASE", "--to", "2026-09-14"])).toEqual({ code: 0, prompts: [0], err: NOTE });
+  });
+
+  test("transcripts outside the window are no reason for the line", async () => {
+    expect(await empty(["--projects", "BASE/projects", "--to", "2026-09-20"])).toEqual({ code: 0, prompts: [0], err: "" });
+  });
+
+  test("an empty default directory is no reason for the line", async () => {
+    expect(await empty(["--to", "2026-09-14"])).toEqual({ code: 0, prompts: [0], err: "" });
+  });
 });
 
 // The exit code and the first stderr line, so a failure names both.

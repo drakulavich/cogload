@@ -1,1 +1,1 @@
-export { lap, READERS, report, type Timing } from "./report.io.ts";
+export { lap, READERS, report, type ReportOptions, type Timing } from "./report.io.ts";
