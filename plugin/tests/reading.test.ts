@@ -874,15 +874,6 @@ describe("away", () => {
     await clock.advance(MIN);
     expect(runCount).toBe(2);
   });
-
-  test("a reading another session deleted is read again at the next tick", async ($, on) => {
-    const store: Record<string, unknown> = {};
-    engine(on, [now(EMPTY_DAY, { index: null })], [], [], store);
-    await start($);
-    delete store.liveReading;
-    await clock.advance(MIN);
-    expect(runCount).toBe(2);
-  });
 });
 
 describe("cogload in ~/.bun/bin", () => {

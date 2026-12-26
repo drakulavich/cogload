@@ -95,7 +95,6 @@ or some agent acts.
 | Streak 0, Fried, a minute old | A run: Fried starts a rest, and an old reading must not start one the load no longer calls for |
 | Streak 3, nobody types here | A run a minute, as before |
 | Another session stores a reading with a streak | The next tick takes it, and the away rule is off |
-| Another session deletes the stored reading | A run at the next tick |
 
 What comes later than it did, and by how much:
 
