@@ -69,7 +69,9 @@ log and the decisions warning need cogload 0.22.0, the focus log 0.23.0.
 ## What it runs and keeps
 
 - It runs `cogload status` when a session starts, after each turn but a
-  subagent's, and every minute, and `cogload today --json` for `/cogload`. When a rest starts and
+  subagent's, and every minute; ten minutes after your last prompt it slows to
+  about every five minutes, and with an hour of no activity and no turn running it stops until
+  you or an agent act. It runs `cogload today --json` for `/cogload`. When a rest starts and
   when a skip lifts it, it runs `cogload rest`, which appends the time and
   `start` or `lift` to `~/.claude/cogload/rests.jsonl` for `cogload trend`;
   it does not wait for that run. It looks for `cogload` on

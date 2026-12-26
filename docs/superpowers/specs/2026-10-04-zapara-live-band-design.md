@@ -21,6 +21,8 @@ With a one-minute timer:
    sessions are open, as with pult; sessions whose ticks fall within one run
    may each run, never more than one a minute each. A reading that is due
    for a rest starts it then, with the same toast as after a turn.
+   While nobody is there the reading is kept longer:
+   [Away](#away-amended-2026-12-26).
 2. During a rest the band reads `▓ Heating 68 · rest until 10:27 (7 min)`,
    the minutes left rounded up, and the count goes down once a minute.
 3. Within a minute after the rest ends, the band drops `rest until` and goes
@@ -53,6 +55,63 @@ compare-and-set to claim a run), plus one per turn. A run took 107 ms warm and 3
 (2026-10-04, 490 transcripts, `--verbose`). The stored reading is shared only
 by sessions of the plugin; `~/.claude/cogload/status.json` is not read, so a
 stub `cogload` in the user scenarios does not race the real one.
+
+### Away (amended 2026-12-26)
+
+A session left open all night ran `cogload status` every one to two minutes
+for nobody: 457 runs over the longest real gap, 15.2 hours. With nobody
+there only the agent's own output, and time, move the reading.
+
+A stored reading is **away** when `streakMin` is 0, its level is not Fried,
+and no prompt was typed in this session, at the keyboard or through Remote
+Control, since `restMin` (10) minutes before its `asOf`. The ten minutes are
+the streak's own gap: `streakMin` rounds, so it is still 0 in the first half
+minute after a prompt. The time of that prompt is kept in the session's
+memory; the store gets no new key.
+
+| Stored reading | Minute tick | End of a turn |
+|---|---|---|
+| none, or not away | as above: reused under 60 s, else a run | a run |
+| away, with an index | reused while `now - asOf` is under 4.5 minutes, else a run | the same |
+| away, index `null`, a turn running here | as not away | - |
+| away, index `null`, no turn running | reused at any age: no run | a run |
+
+A reused reading is taken as any other: it redraws the band, so a rest's
+countdown and the off-hours text still move each minute. A session's start
+always runs. An index of `null` draws no band, and stays `null` until someone
+or some agent acts.
+
+| Input | Expected |
+|---|---|
+| Streak 0, index 20, nobody types; ticks at 1, 2, 3, 4, 5 min | One run, at 5 min |
+| Streak 0, index `null`, no turn; an hour of ticks | No run |
+| The same reading, from yesterday | No run, no band |
+| Streak 0, index `null`, and a turn that ends two minutes after the reading | A run at its end |
+| Streak 0, index 20, two minutes old, and an agent's turn ends | No run |
+| The first prompt in an hour, at the keyboard or by Remote Control, then a tick | A run at that tick |
+| That run came 10 s after the prompt and says streak 0; the next tick | A run |
+| Streak 0, Fried, a minute old | A run: Fried starts a rest, and an old reading must not start one the load no longer calls for |
+| Streak 3, nobody types here | A run a minute, as before |
+| Another session stores a reading with a streak | The next tick takes it, and the away rule is off |
+| Another session deletes the stored reading | A run at the next tick |
+
+What comes later than it did, and by how much:
+
+- The other open sessions learn of a first prompt from the session it was
+  typed in, one tick later than from a run of their own.
+- An answer to an agent's question, a rejected or an interrupted tool call is
+  no prompt: after ten minutes away it shows at the next run, up to five
+  ticks later. A streak's rest is not later for it: `restAt` comes from the
+  transcript, and a streak above 0 is read each minute.
+- With nobody there, an agent's output alone that lifts the index to Fried
+  starts that rest up to five ticks later.
+- With no index and no turn, an open session sees work done only in sessions
+  without the plugin when a prompt is typed in it, or a turn ends in it.
+- `~/.claude/cogload/status.json` is written by these runs, so it ages with
+  them. Its readers judge `asOf` and start a run of their own.
+- When `cogload` fails while nobody is there, the band goes at the fifth or
+  sixth tick after the last good reading, as before, but only one or two runs
+  were tried by then, not five.
 
 ## Tech Stack
 
@@ -98,6 +157,7 @@ code:
    `rest until`.
 4. A tick whose stored `reading` is 30 seconds old does not run
    `cogload status`; one older than a minute does; with none stored, it runs.
+5. Each row of the second table under Away.
 
 User scenarios, tmux, `--plugin-dir plugin`, the stub `cogload` from #107 that
 derives `streakMin` from a fixed start:

@@ -69,7 +69,8 @@ status spec already makes equal to the file's content.
 
 No staleness check beyond the five-minute limit in rule 4; the one-minute
 tick comes from the rest spec. The number changes when the person acts, and
-every turn ends with a run. Between turns `streakMin` stands still; the streak
+every turn ends with a run, but for a person who is away
+(`2026-10-04-zapara-live-band-design.md`, Away). Between turns `streakMin` stands still; the streak
 itself ends after ten minutes away, so the band is at most one turn behind.
 
 A run took 117 to 262 ms on 2026-10-03 (`$.process.run` from a throwaway mod,
