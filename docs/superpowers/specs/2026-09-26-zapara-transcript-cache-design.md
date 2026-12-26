@@ -71,17 +71,20 @@ no index on `used_at`; at under a thousand rows a full scan costs nothing.
 A database whose `user_version` is not the one this cogload
 writes is deleted with its WAL files and created again.
 
-`parser` is the parser fingerprint: the SHA-256 of `src/lib/transcripts/parse.ts`
-and `src/lib/types.ts` (which defines `Event`) read from disk at start-up.
-`parse.ts` imports nothing else, and both files ship in the npm package, so
-the fingerprint is the same from a checkout or an install.
+`parser` is the parser fingerprint: the SHA-256 of `src/lib/transcripts/parse.ts`,
+`src/lib/types.ts` (which defines `Event`) and `src/lib/transcripts/cache.io.ts`
+(which encodes and decodes the events) read from disk at start-up. `parse.ts`
+imports nothing else, and the three files ship in the npm package, so the
+fingerprint is the same from a checkout or an install.
 Every row carries the fingerprint of the run that wrote it, and a row with
 another fingerprint is never a hit. The fingerprint lives in the row rather
 than once per database because two versions of cogload can run at the same
 time: an old run that started before an upgrade may still write its rows
 after a new run has cleaned up, and those rows must not pass for current.
-Any edit to the parser or the event shape reprocesses everything, and nobody
-has to remember a version bump. A release that edits neither keeps every row.
+Any edit to the parser, the event shape or the cache's own code reprocesses
+everything, and nobody has to remember a version bump. A release that edits
+none of them keeps every row: `cache.io.ts` changed in 4 of the 26 releases
+up to 0.27.1.
 
 The package version was in the fingerprint until 0.27.1, so every release
 threw the cache away although `parse.ts` had not changed since 0.18.0 nor
@@ -93,14 +96,14 @@ What else decides the stored events, and what covers it:
 | --- | --- |
 | a module `parse.ts` would import | `bun lint` fails on any import in `parse.ts` but `import type` |
 | the cutoff passed to `parseTranscript` | `from_ms` in the row |
-| `encode` and `decode` in `cache.io.ts` | `user_version`: raise it when the events they store or return change |
-| how `report.io.ts` turns the bytes into text (UTF-8, the whole file) | `user_version`, as for `encode` |
+| `encode` and `decode` in `cache.io.ts` | the file is in the fingerprint |
+| how `report.io.ts` turns the bytes into text (UTF-8, the whole file) | `user_version`: raise it when the text changes |
 | the Bun version | nothing needed: `parse.ts` uses `JSON.parse`, `Date.parse` on ISO 8601 UTC times and string and regular expression operations that ECMAScript defines |
 
 | Run before | This run | Result |
 | --- | --- | --- |
-| 0.28.0 | 0.28.1, same `parse.ts` and `types.ts` | every unchanged file hits, 0 files read |
-| 0.28.0 | 0.28.1, one byte of `parse.ts` or `types.ts` differs | every file misses |
+| 0.28.0 | 0.28.1, the same three files | every unchanged file hits, 0 files read |
+| 0.28.0 | 0.28.1, one byte of one of them differs | every file misses |
 | 0.27.1 or older | the first version without the package version in the fingerprint | every file misses, this once |
 | 0.27.1 and a newer one in turn, sharing `cache.db` | either | the files the other wrote miss and are written again; the output is right |
 
@@ -319,7 +322,7 @@ lines on stderr differ by design and are asserted on their own.
 - An old-parser row for an unchanged file (written by a test with another
   fingerprint in `parser`) is a miss.
 - The same source under another package version hits every file and reads none;
-  with `parse.ts` changed as well, every file is a miss.
+  with `types.ts`, `parse.ts` or `cache.io.ts` changed as well, every file is a miss.
 
 Mutations to check the tests, one line each: a hit that ignores `size` must
 fail the appended-prompt test; a hit that ignores `from_ms` must fail the
