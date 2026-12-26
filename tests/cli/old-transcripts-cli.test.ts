@@ -154,12 +154,12 @@ test("a cache.db of an older cogload keeps its transcripts, and a newer cogload'
   inDb(home, (db) => db.run("DROP TABLE tails"));
   const upgraded = await run(home, projects);
   expect([upgraded.checks, upgraded.cache]).toEqual([2, "1 hit, 0 misses"]);
-  inDb(home, (db) => db.run("UPDATE tails SET version = 2, answers = x'0102'"));
+  inDb(home, (db) => db.run("UPDATE tails SET version = 2"));
   expect((await run(home, projects)).checks).toBe(2);
   expect((await run(home, projects)).checks).toBe(0);
   expect(versions(home)).toEqual([
     { version: 1, bytes: 2 * 48 },
-    { version: 2, bytes: 2 },
+    { version: 2, bytes: 2 * 48 },
   ]);
 });
 
