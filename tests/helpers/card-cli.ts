@@ -44,7 +44,8 @@ export async function openedWithin(ms: number): Promise<string[]> {
 }
 
 // Whether cogload started a program: it waits for that `sh`, so the answer is final once cogload has exited.
-export const startedOpener = () => Bun.file(`${log}.sh`).exists();
+// The opener's own log catches one started without `sh`.
+export const startedOpener = async () => (await Bun.file(`${log}.sh`).exists()) || (await opened()).length > 0;
 
 // A run that exits without asking returns at once: a missing question fails an assertion.
 export async function runInTerminal(answer: string, args: string[], answerAfterMs = 0): Promise<{ code: number; out: string; askedMs: number }> {
