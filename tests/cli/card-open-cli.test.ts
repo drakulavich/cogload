@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { files, openedWithin, runInTerminal, startedOpener, useCardCli } from "../helpers/card-cli.ts";
+import { files, openedWithin, runInTerminal, startedOpener, startedSh, useCardCli } from "../helpers/card-cli.ts";
 
 useCardCli();
 
@@ -9,7 +9,7 @@ describe("cogload card", () => {
     expect(r.code).toBe(0);
     const lines = await openedWithin(2000);
     expect(lines).toHaveLength(1);
-    expect(await startedOpener()).toBe(true);
+    expect(await startedSh()).toBe(true);
     expect(lines[0]!.startsWith("/")).toBe(true);
     expect(lines[0]!.endsWith("/-card.html")).toBe(true);
   }, 10_000);
