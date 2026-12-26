@@ -59,6 +59,15 @@ no-restricted-globals = [
 ]
 
 [[lint.overrides]]
+files = ["src/lib/transcripts/parse.ts"]
+
+[lint.overrides.rules]
+no-restricted-syntax = [
+  "error",
+  { selector = "ImportDeclaration[importKind!='type'], ImportExpression", message = "The cache knows a parser by the bytes of parse.ts and types.ts, so an edit to an imported module would leave stale rows in use. Keep the code in parse.ts, or hash the module in fingerprint() in cache.io.ts." },
+]
+
+[[lint.overrides]]
 files = ["src/lib/**"]
 
 [lint.overrides.rules]
