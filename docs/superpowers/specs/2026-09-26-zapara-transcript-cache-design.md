@@ -108,7 +108,11 @@ reads tails: what the database held, plus what this walk has learned. The
 plugin kills `cogload status` after 10 s, and on a slow disk a run that saved
 only at its end would start from nothing every time. The entries of files not
 reached yet stay, so each killed run leaves more than it found. A walk under a
-second, which is every walk on a healthy disk but the first, never does this.
+second, as on a healthy disk, never does this.
+
+What cannot be saved is one `stat` a file, made one after another: a disk that
+takes 5 ms for each still needs 15 s for 3,000 files, and there no number of
+runs is enough.
 
 **Concurrent runs.** The last writer wins with the whole row. What another run
 learned meanwhile is read again by a later run; no answer can be wrong, since
