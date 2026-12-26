@@ -49,9 +49,8 @@ export const startedSh = () => Bun.file(`${log}.sh`).exists();
 export const startedOpener = async () => (await startedSh()) || (await opened()).length > 0;
 
 // A run that exits without asking returns at once: a missing question fails an assertion.
-export async function runInTerminal(answer: string, args: string[], answerAfterMs = 0): Promise<{ code: number; out: string; askedMs: number }> {
+export async function runInTerminal(answer: string, args: string[], answerAfterMs = 0): Promise<{ code: number; out: string }> {
   let out = "";
-  const startedAt = performance.now();
   const decoder = new TextDecoder();
   const p = Bun.spawn(["bun", CLI, "--projects", projects, ...args], {
     cwd,
@@ -72,12 +71,11 @@ export async function runInTerminal(answer: string, args: string[], answerAfterM
     },
   });
   while (!out.includes("open it? [Y/n] ") && p.exitCode === null) await Bun.sleep(20);
-  const askedMs = performance.now() - startedAt;
   await Bun.sleep(answerAfterMs);
   if (p.exitCode === null) p.terminal!.write(answer);
   const code = await p.exited;
   p.terminal!.close();
-  return { code, out, askedMs };
+  return { code, out };
 }
 
 // The script points one stream away from the terminal; a run still going after `limitMs` is killed (code null).

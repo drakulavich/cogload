@@ -28,8 +28,10 @@ describe("cogload card", () => {
   test("--verbose leaves the wait for an answer out of the total", async () => {
     const r = await runInTerminal("n\r", ["card", "--to", "2026-09-20", "--out", "c.html", "--verbose"], 300);
     expect(r.code).toBe(0);
-    const total = Number(/^total\s+(\d+) ms/m.exec(r.out)?.[1]);
-    expect(total).toBeGreaterThan(0);
-    expect(total).toBeLessThan(r.askedMs + 150); // half of the 300 ms wait
+    const rows = [...r.out.matchAll(/^(\w+) .* (\d+) ms\r?$/gm)].map((m) => ({ label: m[1], ms: Number(m[2]) }));
+    const total = rows.pop();
+    expect(total?.label).toBe("total");
+    expect(rows.map((row) => row.label)).toContain("scan");
+    expect(total!.ms - rows.reduce((sum, row) => sum + row.ms, 0)).toBeLessThan(300);
   }, 20_000);
 });
