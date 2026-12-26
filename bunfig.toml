@@ -6,6 +6,7 @@ printWidth = 160
 
 [test]
 preload = ["./tests/helpers/no-color.ts"]
+# verbose-cli and the card tests stay in order: side by side, verbose-cli fails about 1 run in 40.
 concurrentTestGlob = "**/tests/cli/{cache,cli,focus,pipe,rests,signal,status,trend}*.test.ts"
 
 [lint]
