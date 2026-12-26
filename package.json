@@ -42,7 +42,7 @@
     "dev": "bun run src/cli/index.ts",
     "stats": "bun scripts/signal-stats.ts",
     "crowded-share": "bun scripts/crowded-share.ts",
-    "test": "TZ=UTC bun test --randomize --parallel ./tests",
+    "test": "TZ=UTC bun test --randomize --parallel --max-concurrency=6 ./tests",
     "typecheck": "bun --check && bun scripts/typecheck-plugin.ts",
     "fmt": "bun fmt",
     "lint": "bun fmt --check && bun lint --no-script && knip --include files,exports,types,cycles,dependencies",
