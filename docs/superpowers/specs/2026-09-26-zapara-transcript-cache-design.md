@@ -282,10 +282,11 @@ A resume and a whole parse are one function: `parseTranscript` starts it with no
 state. It takes the state before the last, unended line, so what is stored never
 depends on a line that may still change.
 
-The `resume` row is written in the transaction that writes its `transcript` row
-and only if that row was written, so a killed run leaves either both or neither, and
-of two runs at once the last to commit leaves its own pair. A run that read less
-can commit last; the next one resumes from that earlier offset.
+The `resume` row is written in the transaction that writes its `transcript` row, so
+a killed run leaves either both or neither. Of two runs at once the last to commit
+leaves its own pair, even if it read less, and the next run resumes from there. If
+the upsert below kept a wider row instead, the state no longer has that row's
+`from_ms`, and the next run reads the file whole.
 
 A rewrite is unseen when it leaves the 4 KiB before `size` as they were
 and the file longer. Nothing Claude Code is known to do gives that: it appends, compaction

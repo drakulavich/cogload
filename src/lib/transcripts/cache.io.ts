@@ -381,7 +381,7 @@ function cacheOn(db: Database, parser: Uint8Array, path: string): TranscriptCach
           for (const { entry: e, tail, fromMs, events, offset, ended, state } of fresh) {
             if (e.ino === 0 || !events.every((ev) => UUID.test(ev.sessionId))) continue;
             const key = { dev: e.dev, ino: e.ino };
-            const { changes } = upsert.run({
+            upsert.run({
               ...key,
               parser,
               size: e.size,
@@ -391,7 +391,6 @@ function cacheOn(db: Database, parser: Uint8Array, path: string): TranscriptCach
               now: nowMs,
               events: encode(events),
             });
-            if (changes === 0) continue;
             forget.run(key);
             if (offset > 0 && storable(state)) remember.run({ ...key, size: e.size, from: fromMs, offset, ended, state: JSON.stringify(state) });
           }

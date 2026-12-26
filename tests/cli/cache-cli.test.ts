@@ -591,7 +591,7 @@ fs.promises.open = async (path, ...rest) => {
   test.each([
     ["an older cogload rewrote", "UPDATE transcript SET parser = x'00', events = CAST('{\"sessions\":[],\"events\":[]}' AS BLOB)"],
     ["has another window than the state", "UPDATE transcript SET from_ms = from_ms - 1"],
-    ["has another size than the state", "UPDATE transcript SET size = size - 1"],
+    ["has another size than the state", "UPDATE resume SET size = size - 1"],
   ])("a row that %s is not resumed", async (_, rewrite) => {
     const { home, projects, file } = await big();
     await spawn(home, projects);
