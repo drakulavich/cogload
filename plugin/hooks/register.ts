@@ -491,7 +491,8 @@ export const register: Register = (on, options) => {
   on("turn.complete", async ($, e, next) => {
     if (e.agentId === undefined) isTurnRunning = false;
     const result = await next(e);
-    refresh($).catch(() => {});
+    // cogload skips subagent transcripts, so a subagent's turn never changes the reading.
+    if (e.agentId === undefined) refresh($).catch(() => {});
     return result;
   });
 
