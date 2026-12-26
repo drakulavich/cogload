@@ -65,8 +65,7 @@ title.
   writes the log above.
 - It runs `cogload status` and `cogload today --json` on your machine and keeps
   the numbers they print in the session's memory, with the time of your last
-  prompt, for the active-sessions warning, and of the last thing you did, to run
-  `cogload` less while you are away.
+  prompt, for the active-sessions warning.
 
 ## Sharing
 

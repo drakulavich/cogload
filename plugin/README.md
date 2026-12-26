@@ -69,9 +69,9 @@ log and the decisions warning need cogload 0.22.0, the focus log 0.23.0.
 ## What it runs and keeps
 
 - It runs `cogload status` when a session starts, after each turn but a
-  subagent's, and every minute; ten minutes after you last did something it slows to
-  about every four minutes, and with an hour of no activity and no turn running it stops until
-  you or an agent act. It runs `cogload today --json` for `/cogload`. When a rest starts and
+  subagent's, and every minute; ten minutes after your last prompt it slows to
+  about every four minutes, and with an hour of no activity and no turn running, to about
+  every half hour. It runs `cogload today --json` for `/cogload`. When a rest starts and
   when a skip lifts it, it runs `cogload rest`, which appends the time and
   `start` or `lift` to `~/.claude/cogload/rests.jsonl` for `cogload trend`;
   it does not wait for that run. It looks for `cogload` on
@@ -104,9 +104,7 @@ log and the decisions warning need cogload 0.22.0, the focus log 0.23.0.
   which is why the command is not one fixed string. It runs nothing else.
 - **Hooks.** `session.start` and `turn.complete`, except a subagent's, refresh the reading;
   `ui.render` draws the band above the prompt; `command.run` answers only
-  `/cogload`; it, `session.append` for the row of a command, `classic.Interrupt`, and
-  `classic.PostToolUse` for a question or a plan also note the time you did something, so that
-  `cogload` runs less while you are away, and read none of the text; `prompt.submit` sees the prompts you type or send from your
+  `/cogload`; `prompt.submit` sees the prompts you type or send from your
   phone, to hold them during a rest, note when you sent one for the
   active-sessions and decisions warnings, find a `skip:` line and add the notes
   below. Prompts from other plugins, notifications or scheduled tasks pass

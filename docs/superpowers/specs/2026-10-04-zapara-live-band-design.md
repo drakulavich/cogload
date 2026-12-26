@@ -63,66 +63,55 @@ for nobody: 457 runs over the longest real gap, 15.2 hours. With nobody
 there only the agent's own output, and time, move the reading.
 
 A stored reading is **away** when `streakMin` is 0, its level is not Fried,
-and the person did nothing in this session since `restMin` (10) minutes before
-its `asOf`. The ten minutes are the streak's own gap: `streakMin` rounds, so it
-is still 0 in the first half minute after an act. The time of the last act is
-kept in the session's memory; the store gets no new key.
-
-An act is what cogload counts as presence, as far as an event shows it to the
-plugin (seen in Claude Code 2.1.358):
-
-| The person | Event | Told from a plugin's or an agent's by |
-|---|---|---|
-| sends a prompt, also through Remote Control | `prompt.submit` | origin `composer` or `bridge` |
-| runs a slash command: built-in, a plugin's, a skill | `command.run`; a skill raises `prompt.submit` too | the same origins; a plugin's run is `plugin`, an agent's skill is a tool call |
-| runs a `!` shell command | `session.append`, door `command` | origin `unclassified`; the row of a command a plugin runs is `plugin` |
-| interrupts a turn, or rejects a tool call and so ends the turn | `classic.Interrupt` | source `user` |
-| answers a question or a plan | `classic.PostToolUse` of `AskUserQuestion` or `ExitPlanMode` | only a person answers these |
-| rejects a tool call with a note, and the turn goes on | none | - |
-
-The plugin reads none of their text. An act cogload does not count, such as
-`/status`, which leaves no prompt in the transcript, costs a run a minute for
-ten minutes.
+and no prompt was typed in this session, at the keyboard or through Remote
+Control, since `restMin` (10) minutes before its `asOf`. The ten minutes are
+the streak's own gap: `streakMin` rounds, so it is still 0 in the first half
+minute after a prompt. The time of that prompt is kept in the session's
+memory; the store gets no new key. Writing it never holds up the prompt.
 
 | Stored reading | Minute tick | End of a turn |
 |---|---|---|
 | none, or not away | as above: reused under 60 s, else a run | a run |
 | away, with an index | reused while `now - asOf` is under 3.5 minutes, else a run | the same |
 | away, index `null`, a turn running here | as not away | - |
-| away, index `null`, no turn running | reused at any age: no run | a run |
+| away, index `null`, no turn running | reused while `now - asOf` is under 30 minutes, else a run | a run |
 
 A reused reading is taken as any other: it redraws the band, so a rest's
 countdown and the off-hours text still move each minute. A session's start
 always runs. 3.5 minutes leaves a second tick before the reading is five
 minutes old, so one failed run does not blank the band. An index of `null`
-draws no band, and stays `null` until someone or some agent acts.
+draws no band. Its 30 minutes are under the 40 of a full streak: a streak that
+began with no sign to the plugin is read before its rest is due, and `restAt`
+comes from the transcript, so that rest starts on time.
 
 | Input | Expected |
 |---|---|
-| Streak 0, index 20, nobody acts; ticks at 1, 2, 3, 4 min | One run, at 4 min |
+| Streak 0, index 20, nobody types; ticks at 1, 2, 3, 4 min | One run, at 4 min |
 | The same, and the run at 4 min fails | The band stays; a run at 5 min |
-| Streak 0, index `null`, no turn; an hour of ticks | No run |
-| The same reading, from yesterday | No run, no band |
+| Streak 0, index `null`, no turn; an hour of ticks | A run at 30 and at 60 min |
+| The same reading, from yesterday | A run at the next tick, no band |
+| The same reading; a second later the person starts 40 minutes of slash commands alone | A run at 30 min, then each minute; the rest starts at the tick it does without this rule |
 | Streak 0, index `null`, and a turn that ends two minutes after the reading | A run at its end |
-| Streak 0, index 20, two minutes old, and a turn ends that nobody here started | No run |
-| The first act in an hour, any with an event above, then a tick | A run at that tick |
-| A command a plugin runs, a turn a program stops, an agent's tool call, then a tick | No run |
-| That run came 10 s after the act and says streak 0; the next tick | A run |
+| Streak 0, index 20, two minutes old, and a turn ends | No run |
+| The first prompt in an hour, at the keyboard or by Remote Control, then a tick | A run at that tick |
+| That run came 10 s after the prompt and says streak 0; the next tick | A run |
 | Streak 0, Fried, a minute old | A run: Fried starts a rest, and an old reading must not start one the load no longer calls for |
-| Streak 3, nobody acts here | A run a minute, as before |
+| Streak 3, nobody types here | A run a minute, as before |
 | Another session stores a reading with a streak | The next tick takes it, and the away rule is off |
 
 What comes later than it did, and by how much:
 
-- The other open sessions learn of a first act from the session it was
-  done in, one tick later than from a run of their own.
-- A tool call rejected with a note has no event of its own: after ten minutes
-  away it shows at the next run, up to four ticks later. A streak's rest is not later for it: `restAt` comes from the
+- The other open sessions learn of a first prompt from the session it was
+  typed in, one tick later than from a run of their own.
+- Slash commands, `!` commands, answers to an agent's question, rejections and
+  interrupts do not end the away rule: they show at the next run, up to four
+  ticks later with an index and up to 30 minutes later without one. A rest due
+  from them still starts on time, within a tick: `restAt` comes from the
   transcript, and a streak above 0 is read each minute.
 - With nobody there, an agent's output alone that lifts the index to Fried
   starts that rest up to four ticks later.
 - With no index and no turn, an open session sees work done only in sessions
-  without the plugin when the person acts in it, or a turn ends in it.
+  without the plugin up to 30 minutes later; the rest due from it is on time.
 - `~/.claude/cogload/status.json` is written by these runs, so it ages with
   them. Its readers judge `asOf` and start a run of their own.
 - When `cogload` fails while nobody is there, the band goes at the fifth or

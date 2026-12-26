@@ -755,9 +755,6 @@ describe("away", () => {
       edited(at, { asOf: iso(clock.now()), ...fields });
   const open = async ($: Engine, on: On, run: Run, store: Record<string, unknown> = {}) => {
     engine(on, [run], [], [], { welcomed: true, ...store });
-    on("command.run", () => ({ text: "" }));
-    on("classic.Interrupt", () => ({}));
-    on("classic.PostToolUse", () => ({}));
     await clock.set(Date.parse(AFTER));
     await start($);
     expect(runCount).toBe(1);
@@ -794,11 +791,15 @@ describe("away", () => {
     expect(runCount).toBe(5);
   });
 
-  test("with no index and no turn, an hour of ticks runs nothing", async ($, on) => {
+  test("with no index and no turn, a tick runs cogload once in 30 minutes", async ($, on) => {
     await open($, on, now(EMPTY_DAY, { index: null, streakMin: 0 }));
-    await clock.advance(HOUR);
+    await clock.advance(29 * MIN);
     expect(runCount).toBe(1);
     expect(await band($)).toBe("");
+    await clock.advance(MIN);
+    expect(runCount).toBe(2);
+    await clock.advance(29 * MIN);
+    expect(runCount).toBe(2);
   });
 
   test("with no index and a turn running, each tick runs cogload", async ($, on) => {
@@ -808,14 +809,42 @@ describe("away", () => {
     expect(runCount).toBe(5);
   });
 
-  test("yesterday's reading with no index runs nothing and draws nothing", async ($, on) => {
+  test("forty minutes of slash commands alone, begun just after a reading with no index, start the rest on time", async ($, on) => {
+    const begin = Date.parse(AFTER) + 1000;
+    const store: Record<string, unknown> = { welcomed: true };
+    const streak = now(CALM_20, { index: 5 }) as () => Partial<Answer>;
+    const working = () => {
+      const { asOf, ...rest } = JSON.parse(streak().stdout ?? "");
+      return {
+        stdout: JSON.stringify({ ...rest, asOf, streakMin: Math.round((clock.now() - begin) / MIN), restAt: iso(begin + 40 * MIN) }),
+      };
+    };
+    const empty = now(EMPTY_DAY, { index: null }) as () => Partial<Answer>;
+    engine(on, [Object.assign(() => (clock.now() < begin ? empty() : working()), { from: AFTER })], [], [], store);
+    await start($);
+    for (let minute = 1; minute <= 40; minute++) {
+      await clock.advance(MIN);
+      if (minute % 5 === 0) await cogload($);
+    }
+    expect(store.restUntil).toBe(undefined);
+    await clock.advance(MIN);
+    expect(store.restUntil).toBe(Date.parse(AFTER) + 41 * MIN + REST_MS);
+  });
+
+  test("a prompt is not held up by a write of its time that never lands", async ($, on) => {
+    on("state.set", { plugin: "cognitive-load", key: "hereAt" }, () => new Promise<never>(() => {}));
+    await open($, on, now(AFTER, { index: 20, streakMin: 0 }));
+    expect(await typed($, "back")).toEqual({ text: "back" });
+  });
+
+  test("yesterday's reading with no index runs once and draws nothing", async ($, on) => {
     const store: Record<string, unknown> = {};
     engine(on, [now(EMPTY_DAY, { index: null })], [], [], store);
     await clock.set(Date.parse(EMPTY_DAY) + DAY_MS);
     await start($);
     store.liveReading = JSON.parse(recorded(EMPTY_DAY));
     await clock.advance(5 * MIN);
-    expect(runCount).toBe(1);
+    expect(runCount).toBe(2);
     expect(await band($)).toBe("");
   });
 
@@ -838,69 +867,20 @@ describe("away", () => {
     expect(runCount).toBe(2);
   });
 
-  const command = ($: Engine, name: string, kind: "composer" | "bridge" | "plugin") =>
-    $.command.run({
-      command: name,
-      args: "",
-      origin: kind === "plugin" ? { kind, name: "other" } : { kind },
-      presentation: { isFullscreen: false, columns: 100 },
-    });
-  // Claude Code 2.1.358 raises these for a person's `!true` (unclassified) and for a command a plugin runs.
-  const commandRow = ($: Engine, kind: "unclassified" | "plugin") =>
-    $.session.append({
-      message: { type: "user", role: "user", content: [{ type: "text", text: "<bash-input>true</bash-input>" }] },
-      door: "command",
-      origin: kind === "plugin" ? { kind, name: "other" } : { kind },
-      uuid: "row",
-    });
-  const answered = ($: Engine, tool: string) => $.classic.PostToolUse({ tool_name: tool, tool_input: {}, tool_response: {}, tool_use_id: "use" });
-  const interrupted = ($: Engine, source: "user" | "system" | "session", reason: "stop" | "permission_denied") => $.classic.Interrupt({ source, reason });
-
-  const ACTS: Record<string, ($: Engine) => Promise<unknown>> = {
-    "a typed prompt": ($) => typed($, "back"),
-    "a Remote Control prompt": ($) => typed($, "back", "bridge"),
-    "/cogload": ($) => cogload($),
-    "a built-in command": ($) => command($, "clear", "composer"),
-    "a command through Remote Control": ($) => command($, "clear", "bridge"),
-    "a ! shell command": ($) => commandRow($, "unclassified"),
-    "an interrupt": ($) => interrupted($, "user", "stop"),
-    "a rejected tool call": ($) => interrupted($, "user", "permission_denied"),
-    "an answer to a question": ($) => answered($, "AskUserQuestion"),
-    "an answer to a plan": ($) => answered($, "ExitPlanMode"),
-  };
-  // The sessions latch is spent, so no read follows a prompt itself.
-  const anHourAway = async ($: Engine, on: On, index: number | null) => {
-    await open($, on, now(index === null ? EMPTY_DAY : AFTER, { index, streakMin: 0 }), { overToastAt: Date.parse(AFTER) + HOUR });
-    await clock.advance(HOUR + 50_000);
-    return runCount;
-  };
-
-  for (const [what, act] of Object.entries(ACTS)) {
+  for (const kind of ["composer", "bridge"] as const) {
     for (const index of [20, null]) {
-      test(`after an hour away with index ${index}, ${what} brings a run at the next tick, and at the one after`, async ($, on) => {
-        const runs = await anHourAway($, on, index);
-        await act($);
+      test(`after an hour away with index ${index}, a ${kind} prompt brings a run at the next tick, and at the one after`, async ($, on) => {
+        // The sessions latch is spent, so no read follows the prompt itself.
+        await open($, on, now(index === null ? EMPTY_DAY : AFTER, { index, streakMin: 0 }), { overToastAt: Date.parse(AFTER) + HOUR });
+        await clock.advance(HOUR + 50_000);
+        const runs = runCount;
+        await typed($, "back", kind);
         await clock.advance(10_000);
         expect(runCount).toBe(runs + 1);
         await clock.advance(MIN);
         expect(runCount).toBe(runs + 2);
       });
     }
-  }
-
-  const MACHINE: Record<string, ($: Engine) => Promise<unknown>> = {
-    "a command a plugin runs": ($) => command($, "clear", "plugin"),
-    "the row of a command a plugin runs": ($) => commandRow($, "plugin"),
-    "a turn a program stops": ($) => interrupted($, "system", "stop"),
-    "an agent's Bash call": ($) => answered($, "Bash"),
-  };
-  for (const [what, act] of Object.entries(MACHINE)) {
-    test(`${what} does not end the absence`, async ($, on) => {
-      const runs = await anHourAway($, on, null);
-      await act($);
-      await clock.advance(10_000 + MIN);
-      expect(runCount).toBe(runs);
-    });
   }
 
   test("ten minutes after a prompt that left no streak, the ticks slow down", async ($, on) => {
@@ -917,7 +897,7 @@ describe("away", () => {
     engine(on, [now(EMPTY_DAY, { index: null })], [], [], store);
     await clock.set(Date.parse(AFTER));
     await start($);
-    await clock.advance(HOUR + 30_000);
+    await clock.advance(20 * MIN + 30_000);
     expect(runCount).toBe(1);
     store.liveReading = JSON.parse(edited(CALM_20, { asOf: iso(clock.now()), restAt: null }).stdout ?? "");
     await clock.advance(30_000);
