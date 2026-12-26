@@ -76,8 +76,8 @@ CREATE TABLE IF NOT EXISTS resume (
   size     INTEGER NOT NULL,   -- the transcript row's size and from_ms: the row
   from_ms  REAL    NOT NULL,   --   this state was written with
   offset   INTEGER NOT NULL,   -- where the first line not yet ended begins
-  events   INTEGER NOT NULL,   -- how many of the row's events lie before offset
-  state    BLOB    NOT NULL,   -- JSON, the parser's state at offset
+  ended    INTEGER NOT NULL,   -- how many of the row's events lie before offset
+  state    TEXT    NOT NULL,   -- JSON, the parser's state at offset
   PRIMARY KEY (dev, ino)
 );
 ```
@@ -258,7 +258,7 @@ these hold:
 
 It then reads from `offset` (or from the start of those 4 KiB, if that is earlier) to
 the end, parses the text from `offset` with `state`, and puts the new events
-after the first `events` of the row. The new row keeps the old `from_ms`: its
+after the first `ended` events of the row. The new row keeps the old `from_ms`: its
 events were parsed from there, and a later cutoff would claim less than it holds.
 
 Anything else is a full read, as without a row:

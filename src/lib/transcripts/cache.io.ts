@@ -5,14 +5,19 @@ import { createHash } from "node:crypto";
 import { chmodSync, closeSync, mkdirSync, openSync, readFileSync, rmSync, type Stats, statSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { join } from "node:path";
+import type { Parsed, ParserState } from "./parse.ts";
 import { type ScanEntry, type Tails, TAILS_VERSION } from "./scan.io.ts";
 import type { Event, EventKind } from "../types.ts";
 
-export type Fresh = { entry: ScanEntry; tail: Uint8Array; fromMs: number; events: Event[] };
+// `offset` is where the last, unended line begins; `ended` and `state` are of the lines before it.
+export type Fresh = Parsed & { entry: ScanEntry; tail: Uint8Array; fromMs: number; offset: number };
+// Where to go on reading a file that grew: `readFrom` also covers the bytes whose hash is `tail`.
+export type Resume = { size: number; tail: Uint8Array; readFrom: number; offset: number; fromMs: number; events: Event[]; state: ParserState };
 export type TranscriptCache = {
   tails(): Tails;
   // null: the cache failed and is off for this run.
   hits(entries: ScanEntry[], cutoffMs: number): Promise<Map<string, Event[]> | null>;
+  resume(entry: ScanEntry, cutoffMs: number): Resume | null;
   save(hit: ScanEntry[], fresh: Fresh[], nowMs: number): void;
   close(): void;
 };
@@ -23,6 +28,11 @@ const TAILS_SAVE_MS = 1000;
 const READERS = 16;
 const KEEP_MS = 90 * 86_400_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// The state is copied from the transcript, so only what cannot be a person's text is stored.
+const API_ID = /^(req|toolu)_[A-Za-z0-9]{20,40}$/;
+const MODE = /^[A-Za-z]{1,20}$/;
+const storable = (s: ParserState): boolean =>
+  (s.lastMode === null || MODE.test(s.lastMode)) && [...s.seenRequestIds, ...s.askedIds].every((id) => API_ID.test(id));
 const KINDS: Record<EventKind, true> = {
   prompt: true,
   report: true,
@@ -36,7 +46,7 @@ const KINDS: Record<EventKind, true> = {
   activity: true,
 };
 
-export function tailHash(bytes: Uint8Array): Uint8Array {
+export function tailHash(bytes: Uint8Array): Buffer {
   return createHash("sha256")
     .update(bytes.subarray(Math.max(0, bytes.length - TAIL_BYTES)))
     .digest();
@@ -135,6 +145,8 @@ function decodeTails(blob: Uint8Array | undefined): Map<number, Tail> {
   return tails;
 }
 
+type ResumeRow = Pick<Row, "size" | "tail" | "from_ms" | "events"> & { offset: number; ended: number; state: string };
+
 class Foreign extends Error {}
 
 // Only a file that is not ours is replaced; a locked or unopenable one is left alone.
@@ -160,12 +172,16 @@ function connect(path: string): Database {
     db.transaction(() => {
       const { user_version } = db.query<{ user_version: number }, []>("PRAGMA user_version").get()!;
       if (user_version !== USER_VERSION && user_version !== 0) throw new Foreign();
-      db.run("CREATE TABLE IF NOT EXISTS tails (version INTEGER PRIMARY KEY, answers BLOB NOT NULL)");
-      if (user_version === USER_VERSION) return;
-      db.run(`CREATE TABLE transcript (
+      if (user_version === 0) {
+        db.run(`CREATE TABLE transcript (
         dev INTEGER NOT NULL, ino INTEGER NOT NULL, parser BLOB NOT NULL, size INTEGER NOT NULL, mtime_ms REAL NOT NULL,
         tail BLOB NOT NULL, from_ms REAL NOT NULL, used_at INTEGER NOT NULL, events BLOB NOT NULL, PRIMARY KEY (dev, ino))`);
-      db.run(`PRAGMA user_version = ${USER_VERSION}`);
+        db.run(`PRAGMA user_version = ${USER_VERSION}`);
+      }
+      db.run("CREATE TABLE IF NOT EXISTS tails (version INTEGER PRIMARY KEY, answers BLOB NOT NULL)");
+      db.run(`CREATE TABLE IF NOT EXISTS resume (
+        dev INTEGER NOT NULL, ino INTEGER NOT NULL, size INTEGER NOT NULL, from_ms REAL NOT NULL,
+        offset INTEGER NOT NULL, ended INTEGER NOT NULL, state TEXT NOT NULL, PRIMARY KEY (dev, ino))`);
     }).immediate();
     return db;
   } catch (e) {
@@ -323,6 +339,25 @@ function cacheOn(db: Database, parser: Uint8Array, path: string): TranscriptCach
       return found;
     },
 
+    resume(entry, cutoffMs) {
+      if (failed) return null;
+      try {
+        const row = db
+          .query<ResumeRow, [Uint8Array, number, number, number, number]>(
+            `SELECT size, tail, from_ms, transcript.events, offset, ended, state FROM transcript JOIN resume USING (dev, ino, size, from_ms)
+             WHERE parser = ? AND dev = ? AND ino = ? AND size < ? AND from_ms <= ?`,
+          )
+          .get(parser, entry.dev, entry.ino, entry.size, cutoffMs);
+        const events = row && decode(row.events);
+        if (!events) return null;
+        const { size, tail, offset } = row;
+        const readFrom = Math.max(0, Math.min(offset, size - TAIL_BYTES));
+        return { size, tail, readFrom, offset, fromMs: row.from_ms, events: events.slice(0, row.ended), state: JSON.parse(row.state) as ParserState };
+      } catch {
+        return null;
+      }
+    },
+
     save(hit, fresh, nowMs) {
       if (failed) return;
       try {
@@ -337,13 +372,17 @@ function cacheOn(db: Database, parser: Uint8Array, path: string): TranscriptCach
         );
         const touch = db.query("UPDATE transcript SET used_at = $now WHERE dev = $dev AND ino = $ino");
         const drop = db.query("DELETE FROM transcript WHERE dev = $dev AND ino = $ino");
+        const forget = db.query("DELETE FROM resume WHERE dev = $dev AND ino = $ino");
+        const remember = db.query(
+          "INSERT INTO resume (dev, ino, size, from_ms, offset, ended, state) VALUES ($dev, $ino, $size, $from, $offset, $ended, $state)",
+        );
         db.transaction(() => {
           for (const k of broken) drop.run(k);
-          for (const { entry: e, tail, fromMs, events } of fresh) {
+          for (const { entry: e, tail, fromMs, events, offset, ended, state } of fresh) {
             if (e.ino === 0 || !events.every((ev) => UUID.test(ev.sessionId))) continue;
-            upsert.run({
-              dev: e.dev,
-              ino: e.ino,
+            const key = { dev: e.dev, ino: e.ino };
+            const { changes } = upsert.run({
+              ...key,
               parser,
               size: e.size,
               mtime: e.mtimeMs,
@@ -352,9 +391,13 @@ function cacheOn(db: Database, parser: Uint8Array, path: string): TranscriptCach
               now: nowMs,
               events: encode(events),
             });
+            if (changes === 0) continue;
+            forget.run(key);
+            if (offset > 0 && storable(state)) remember.run({ ...key, size: e.size, from: fromMs, offset, ended, state: JSON.stringify(state) });
           }
           for (const e of hit) if (e.ino !== 0) touch.run({ now: nowMs, dev: e.dev, ino: e.ino });
           db.run("DELETE FROM transcript WHERE used_at < ?", [nowMs - KEEP_MS]);
+          db.run("DELETE FROM resume WHERE (dev, ino) NOT IN (SELECT dev, ino FROM transcript)");
         }).immediate();
       } catch {}
     },
