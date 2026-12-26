@@ -118,7 +118,7 @@ describe("cogload trend", () => {
   });
 
   test("a window with no hour scored prints two lines and exits 0", async () => {
-    const r = await run("trend", "--from", "2026-01-01", "--to", "2026-01-02", "--no-color");
+    const r = await runIn(join(projects, ".."), "trend", "--from", "2026-01-01", "--to", "2026-01-02", "--no-color");
     expect([r.code, r.err, r.out]).toEqual([
       0,
       "",

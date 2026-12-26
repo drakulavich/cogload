@@ -4,7 +4,7 @@ import { analyzeEvents, windowBounds } from "../metrics/index.ts";
 import { tailHash, type Fresh, type TranscriptCache, parseTranscript, scan, type ScanEntry, type ScanStats } from "../transcripts/index.ts";
 import type { Day, Event } from "../types.ts";
 
-export type ReportOptions = { projects: string; to: string; days: number; now?: Date; streakFrom?: Date; onNoTranscripts?: () => void };
+export type ReportOptions = { projects: string; to: string; days: number; now?: Date; streakFrom?: Date };
 // What --verbose prints about a run: counts and milliseconds, never a path.
 export type Timing = ScanStats & {
   inWindow: number;
@@ -68,7 +68,6 @@ export async function report(o: ReportOptions, timing?: Timing, cache?: Transcri
   const stats: ScanStats = { files: 0, tailChecks: 0, skipped: 0 };
   const entries = scan(o.projects, cutoffMs, stats);
   const scanMs = lap(timing);
-  if (stats.files === 0) o.onNoTranscripts?.();
   const found = cache ? await cache.hits(entries, cutoffMs) : null;
   const hits = found ?? new Map<string, Event[]>();
   const lookupMs = found ? lap(timing) : 0; // no row without the cache: the next step takes the time

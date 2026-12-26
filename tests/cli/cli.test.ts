@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { chmod, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { chmod, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assistant, interrupt, prompt, sidechain, writeTree } from "../helpers/transcript.ts";
@@ -41,39 +41,6 @@ afterAll(async () => {
   await rm(home, { recursive: true, force: true });
 });
 
-describe("a projects directory with no transcripts", () => {
-  const NOTE = "cogload: no transcripts in the --projects directory: it should hold <project>/<session>.jsonl\n";
-  const at = "2026-09-14T13:00:00.000Z";
-  const empty = async (args: string[]): Promise<{ code: number; prompts: number[]; err: string }> => {
-    const base = await mkdtemp(join(tmpdir(), "cogload-cli-shape-"));
-    try {
-      await writeTree(base, [{ path: "projects/proj/a.jsonl", lines: [prompt(at, A)], mtime: at }]);
-      await mkdir(join(base, "home/.claude/projects"), { recursive: true });
-      const p = Bun.spawn(["bun", CLI, "--json", "--no-cache", "--days", "1", ...args.map((x) => x.replace("BASE", base))], {
-        stdout: "pipe",
-        stderr: "pipe",
-        env: { ...process.env, TZ: "UTC", HOME: join(base, "home") },
-      });
-      const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
-      return { code, prompts: JSON.parse(out).map((d: { totals: { prompts: number } }) => d.totals.prompts), err };
-    } finally {
-      await rm(base, { recursive: true, force: true });
-    }
-  };
-
-  test("a parent of the projects directory gets one stderr line, and the output stays", async () => {
-    expect(await empty(["--projects", "BASE", "--to", "2026-09-14"])).toEqual({ code: 0, prompts: [0], err: NOTE });
-  });
-
-  test("transcripts outside the window are no reason for the line", async () => {
-    expect(await empty(["--projects", "BASE/projects", "--to", "2026-09-20"])).toEqual({ code: 0, prompts: [0], err: "" });
-  });
-
-  test("an empty default directory is no reason for the line", async () => {
-    expect(await empty(["--to", "2026-09-14"])).toEqual({ code: 0, prompts: [0], err: "" });
-  });
-});
-
 // The exit code and the first stderr line, so a failure names both.
 const first = async (...args: string[]): Promise<[number, string]> => {
   const r = await run(...args);
@@ -81,8 +48,9 @@ const first = async (...args: string[]): Promise<[number, string]> => {
 };
 const utcDay = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
 
-async function run(...args: string[]): Promise<{ code: number; out: string; err: string }> {
-  const p = Bun.spawn(["bun", CLI, "--projects", root, ...args], {
+const run = (...args: string[]) => runFrom(root, ...args);
+async function runFrom(projects: string, ...args: string[]): Promise<{ code: number; out: string; err: string }> {
+  const p = Bun.spawn(["bun", CLI, "--projects", projects, ...args], {
     stdout: "pipe",
     stderr: "pipe",
     env: { ...process.env, TZ: "UTC", NO_COLOR: "1", HOME: home },
@@ -278,6 +246,23 @@ describe("cli", () => {
       ["--out", "card"],
     ] as const) {
       expect(await first(...(cmd ? [cmd] : []), flag, "-1")).toEqual([2, `cogload: ${flag} needs a value`]);
+    }
+  });
+
+  test("--projects at the parent of a projects directory prints what the directory itself does", async () => {
+    const parent = await mkdtemp(join(tmpdir(), "cogload-cli-parent-"));
+    try {
+      const at = "2026-09-14T13:00:00.000Z";
+      await writeTree(parent, [
+        { path: "projects/-Users-me-proj/a.jsonl", lines: [prompt(at, A)], mtime: at },
+        { path: "history.jsonl", lines: ['{"display":"placeholder","timestamp":1789390800000}'], mtime: at },
+      ]);
+      const grid = (dir: string) => runFrom(dir, "--to", "2026-09-14", "--days", "1", "--json");
+      const [above, itself] = await Promise.all([grid(parent), grid(join(parent, "projects"))]);
+      expect(JSON.parse(itself.out)[0].totals.prompts).toBe(1);
+      expect(above).toEqual(itself);
+    } finally {
+      await rm(parent, { recursive: true, force: true });
     }
   });
 
