@@ -26,6 +26,10 @@ integration is `2026-09-19-zapara-status-file-design.md`.
 ## Data source
 
 Root: `~/.claude/projects` (override with `--projects <dir>`, used by tests).
+When `<dir>/projects` is a directory, `--projects <dir>` reads that one, so
+`--projects ~/.claude` works. Project directories have encoded names that start
+with `-`, so a child named exactly `projects` is never a project. A parent
+further up finds nothing and prints an empty grid.
 Layout that matters:
 
 ```
@@ -292,17 +296,6 @@ accepts an integer from 1 to 90. A date must be `YYYY-MM-DD` and a real
 calendar date, or the words `today` and `yesterday`. Any other value, an
 unknown command or an unknown flag prints one line plus `run 'cogload --help'
 for usage` to stderr, exit 2.
-
-When `--projects` was passed and the walk finds no `.jsonl` at all, stderr gets
-`cogload: no transcripts in the --projects directory: it should hold <project>/<session>.jsonl`;
-stdout and the exit code stay as they are. A parent of `projects` is the usual
-cause (#377).
-
-| `--projects` | Files the walk finds | The line |
-|---|---|---|
-| passed | none, or only deeper ones | yes |
-| passed | some, all outside the window | no |
-| not passed | none | no |
 
 Errors: a missing or unreadable projects directory prints one line to stderr
 without the path, exit 1. Anything unexpected prints one line to stderr, never

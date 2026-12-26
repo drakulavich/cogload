@@ -29,7 +29,7 @@ Claude Code writes a JSONL transcript for every session under `~/.claude/project
 | `--days <N>`, `--from <date>`, `--to <date>` | The window. A date is `YYYY-MM-DD`, `today` or `yesterday`. `--days=30` works as well as `--days 30`. |
 | `--explain` | With a day: the six weighted parts behind each index. A part at its cap shows its points, then how many times its norm the raw value reached: `25 2.5×` is 11 sessions, (11 − 1) / 4. |
 | `--json` | Print the whole window as one JSON document instead of a table. |
-| `--projects <dir>` | Read this directory instead of `~/.claude/projects`. It should hold `<project>/<session>.jsonl`; when it holds no transcript where cogload looks, one line on stderr says so. |
+| `--projects <dir>` | Read this directory instead of `~/.claude/projects`, or the `projects` directory in it when it has one, so `--projects ~/.claude` works. |
 | `--out <path>` | Where `card` writes instead of `~/Downloads`; the extension picks the format. |
 | `--no-color` | Plain glyphs and peaks with no ANSI codes. `NO_COLOR` in the environment does the same. |
 | `--no-cache` | Read and parse every transcript again instead of using `~/.claude/cogload/cache.db`. |
@@ -176,13 +176,13 @@ Weights and norms live in one exported constant in `src/lib/metrics/score.ts`, s
 The fixture's timestamps are UTC and cogload buckets by local time, so pin the zone to get these exact hours:
 
 ```bash
-TZ=UTC bun src/cli/index.ts --projects tests/fixtures/busy-week/projects --to 2026-09-20 --no-color
+TZ=UTC bun src/cli/index.ts --projects tests/fixtures/busy-week --to 2026-09-20 --no-color
 ```
 
 That prints the week grid in the README. One day of it, with the weighted parts behind each index:
 
 ```bash
-TZ=UTC bun src/cli/index.ts 2026-09-14 --projects tests/fixtures/busy-week/projects --explain --no-color
+TZ=UTC bun src/cli/index.ts 2026-09-14 --projects tests/fixtures/busy-week --explain --no-color
 ```
 
 ```
