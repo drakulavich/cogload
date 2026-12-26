@@ -266,6 +266,17 @@ describe("reading", () => {
     expect(await band($)).toBe(`● Warming · 5 sessions · rest at ${hm(REST_1541)} · active for 10m`);
   });
 
+  test("a subagent's turn runs no cogload status, the person's turn does", async ($, on) => {
+    engine(on, [read(CALM_20), read(CALM_20)]);
+    await start($);
+    expect(runCount).toBe(1);
+    await turnOnly($, "agent-1");
+    await clock.advance(0);
+    expect(runCount).toBe(1);
+    await turn($);
+    expect(runCount).toBe(2);
+  });
+
   test("a failed run keeps the last good reading", async ($, on) => {
     const logs: string[] = [];
     engine(on, [read(CALM_20), { exitCode: 1 }], logs);

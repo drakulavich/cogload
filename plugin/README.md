@@ -100,7 +100,7 @@ log and the decisions warning need cogload 0.22.0, the focus log 0.23.0.
   cannot say. The program is `cogload` on
   Claude Code's `PATH`, or `~/.bun/bin/cogload` when the `PATH` has none,
   which is why the command is not one fixed string. It runs nothing else.
-- **Hooks.** `session.start` and `turn.complete` refresh the reading;
+- **Hooks.** `session.start` and `turn.complete`, except a subagent's, refresh the reading;
   `ui.render` draws the band above the prompt; `command.run` answers only
   `/cogload`; `prompt.submit` sees the prompts you type or send from your
   phone, to hold them during a rest, note when you sent one for the
