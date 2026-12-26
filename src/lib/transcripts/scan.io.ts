@@ -7,7 +7,6 @@ import { join } from "node:path";
 export type ScanStats = { files: number; tailChecks: number; skipped: number };
 export type ScanEntry = { path: string; dev: number; ino: number; size: number; mtimeMs: number };
 
-// A `subagents` directory holds the parent agent's conversation, not the human's.
 export function scan(projects: string, cutoffMs: number, stats: ScanStats = { files: 0, tailChecks: 0, skipped: 0 }): ScanEntry[] {
   // No path in any message: the CLI never prints one. A directory that can be
   // listed but not entered (mode 444) would otherwise read as one with no activity.
@@ -23,35 +22,34 @@ export function scan(projects: string, cutoffMs: number, stats: ScanStats = { fi
     throw new Error("projects directory not found (pass --projects <dir>)");
   }
   const out: ScanEntry[] = [];
-  collect(projects, root, cutoffMs, out, stats);
+  // Symlinks are not followed: one could bring in transcripts from outside the root.
+  for (const entry of root) {
+    const full = join(projects, entry.name);
+    if (!entry.isDirectory()) {
+      collect(full, entry, cutoffMs, out, stats);
+      continue;
+    }
+    try {
+      for (const file of readdirSync(full, { withFileTypes: true })) collect(join(full, file.name), file, cutoffMs, out, stats);
+    } catch {
+      stats.skipped++;
+    }
+  }
   return out.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }
 
-// One unreadable directory costs only itself. Symlinks are not followed: Claude
-// Code never writes one, and following one is how a loop or $HOME would get in.
-function collect(dir: string, entries: Dirent[], cutoffMs: number, out: ScanEntry[], stats: ScanStats): void {
-  for (const entry of entries) {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) {
-      if (entry.name === "subagents") continue;
-      try {
-        collect(full, readdirSync(full, { withFileTypes: true }), cutoffMs, out, stats);
-      } catch {
-        stats.skipped++;
-      }
-    } else if (entry.isFile() && entry.name.endsWith(".jsonl")) {
-      stats.files++;
-      try {
-        const st = statSync(full);
-        if (st.mtimeMs < cutoffMs) {
-          stats.tailChecks++;
-          if (lastTimestampMs(full) < cutoffMs) continue;
-        }
-        out.push({ path: full, dev: st.dev, ino: st.ino, size: st.size, mtimeMs: st.mtimeMs });
-      } catch {
-        stats.skipped++;
-      }
+function collect(full: string, entry: Dirent, cutoffMs: number, out: ScanEntry[], stats: ScanStats): void {
+  if (!entry.isFile() || !entry.name.endsWith(".jsonl")) return;
+  stats.files++;
+  try {
+    const st = statSync(full);
+    if (st.mtimeMs < cutoffMs) {
+      stats.tailChecks++;
+      if (lastTimestampMs(full) < cutoffMs) return;
     }
+    out.push({ path: full, dev: st.dev, ino: st.ino, size: st.size, mtimeMs: st.mtimeMs });
+  } catch {
+    stats.skipped++;
   }
 }
 
