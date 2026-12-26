@@ -16,7 +16,7 @@ const now = Date.now();
 const from = now - days * 24 * 60 * 60 * 1000;
 // An action in the window's first half hour counts the sessions before it.
 const readFrom = from - ACTIVE_MS;
-const files = await scan(join(homedir(), ".claude", "projects"), readFrom);
+const files = scan(join(homedir(), ".claude", "projects"), readFrom);
 let skipped = 0;
 const parsed = await Promise.all(
   files.map(async (f) => {

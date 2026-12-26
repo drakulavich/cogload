@@ -184,7 +184,7 @@ const firstText = (c: unknown): string | null => {
 // parseable `timestamp` is not counted at all (there is no window to test it against).
 async function computeDrift(projects: string, to: string, days: number): Promise<Drift> {
   const { cutoffMs, endMs } = windowBounds({ to, days });
-  const entries = await scan(projects, cutoffMs);
+  const entries = scan(projects, cutoffMs);
   let lines = 0;
   let recordsWithType = 0;
   const typeCounts = new Map<string, number>();

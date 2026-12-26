@@ -72,6 +72,16 @@ describe("report", () => {
     });
   });
 
+  test("an old mtime with an in-window record counts when that record's timestamp sits more than 4 KB before the end", async () => {
+    await withTempDir(async (dir) => {
+      const long = prompt("2026-09-14T13:00:00.000Z", A).replace(/}$/, `,"pad":"${"x".repeat(8192)}"}`);
+      expect(long.length - long.indexOf('"timestamp"')).toBeGreaterThan(8192);
+      await writeTree(dir, [{ path: "proj/restored.jsonl", lines: [long], mtime: "2026-08-01T00:00:00.000Z" }]);
+      const days = await report({ projects: dir, to: "2026-09-14", days: 1 });
+      expect(days[0]!.totals.prompts).toBe(1);
+    });
+  });
+
   test("busy-week copied with every mtime in August still reads each day's prompts from the records", async () => {
     await withTempDir(async (dir) => {
       await cp(join(import.meta.dir, "../fixtures/busy-week/projects"), dir, { recursive: true });
