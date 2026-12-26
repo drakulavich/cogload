@@ -11,7 +11,7 @@ const S = ["aaaaaaaa-1111-4111-8111-111111111111", "bbbbbbbb-2222-4222-8222-2222
 // Each minute from `from` on, at the same second.
 const minutes = (from: string, n: number) => Array.from({ length: n }, (_, i) => new Date(Date.parse(from) + i * 60_000).toISOString());
 
-// The moments plugin/tests/register.test.ts reads `cogload status` at.
+// The moments the tests in plugin/tests read `cogload status` at.
 const BUSY_WEEK_AT = [
   "2026-09-14T09:04:30.000Z",
   "2026-09-14T09:19:30.000Z",
