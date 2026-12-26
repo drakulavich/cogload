@@ -6,7 +6,7 @@ printWidth = 160
 
 [test]
 preload = ["./tests/helpers/no-color.ts"]
-concurrentTestGlob = "**/tests/cli/{cache,cli,focus,pipe,rests,signal,status,trend,verbose}*.test.ts"
+concurrentTestGlob = "**/tests/cli/{cache,cli,focus,pipe,rests,signal,status,trend}*.test.ts"
 
 [lint]
 typeAware = true
