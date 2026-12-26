@@ -24,7 +24,9 @@ title.
 
 - `~/.claude/cogload/cache.db`: per transcript, the parsed events (a timestamp,
   a session id, an event kind, a token count), keyed by the file's device and
-  inode, with its size, modification time and a hash of its last 4 KiB. It
+  inode, with its size, modification time and a hash of its last 4 KiB, and
+  what reading on from there needs: the last timestamp and permission mode, and
+  the random ids of the responses, questions and plans already counted. It
   stays until you delete it.
 - `~/.claude/cogload/status.json`: today's load as eleven numbers and labels,
   overwritten on every `cogload status`.

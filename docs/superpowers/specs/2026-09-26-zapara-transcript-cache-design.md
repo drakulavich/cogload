@@ -13,7 +13,8 @@ the window. `derive` takes 21 ms. The time goes into parsing text that was
 parsed the run before.
 
 cogload keeps the events it parsed from each transcript in one SQLite file and
-parses a transcript again only when the file has changed. Every command uses
+parses a transcript again only when the file has changed; of a transcript that
+only grew it parses the new lines (Resuming a transcript that grew). Every command uses
 the same cache: `card` and the grid on demand, and `status` each time a status
 line finds its file stale.
 
@@ -62,7 +63,35 @@ CREATE TABLE transcript (
 );
 ```
 
-The table keeps its rowid: SQLite advises against `WITHOUT ROWID` for rows
+A second table holds what a parse of the next lines needs. It came later, and
+`user_version` stays 1: two installed versions share one `cache.db`, and each
+deletes a file whose version is not its own, so a bump would make them delete
+each other's in turn. `CREATE TABLE IF NOT EXISTS` adds the table to a database
+an older cogload made, and an older cogload never looks at it.
+
+```sql
+CREATE TABLE IF NOT EXISTS resume (
+  dev      INTEGER NOT NULL,   -- the transcript row's key
+  ino      INTEGER NOT NULL,
+  size     INTEGER NOT NULL,   -- the transcript row's size and from_ms: the row
+  from_ms  REAL    NOT NULL,   --   this state was written with
+  offset   INTEGER NOT NULL,   -- where the first line not yet ended begins
+  events   INTEGER NOT NULL,   -- how many of the row's events lie before offset
+  state    BLOB    NOT NULL,   -- JSON, the parser's state at offset
+  PRIMARY KEY (dev, ino)
+);
+```
+
+`state` is `{ lastTs, lastMode, pendingModeChanges, seenRequestIds, askedIds }`:
+the last timestamp, the last permission mode, how many mode switches wait for
+a first timestamp, the `requestId` of each response whose tokens were counted,
+and the id of each question or plan put to the human. An id is 28 to 30 bytes. In the
+236 transcripts of six days on this machine the longest had 834 ids and all of
+them 12,774, so a state is at most about 26 KB and all of them under 400 KB,
+beside a `cache.db` of megabytes. Every id is kept, though repeats came within 7 lines
+of each other: a dropped one could count a response twice.
+
+The `transcript` table keeps its rowid: SQLite advises against `WITHOUT ROWID` for rows
 holding large blobs, and one transcript's events reach about 1 MB. There is
 no index on `used_at`; at under a thousand rows a full scan costs nothing.
 
@@ -206,12 +235,70 @@ that `scan` returns and `analyze()` also uses, `report()`:
    trusted: a sync, a restore or a skewed clock can leave it unchanged
    over different bytes, which is the reason `scan` already reads tails;
 3. on a hit, uses the stored events and reads nothing more;
-4. on a miss, opens the file, takes `fstat` on the handle, reads it, takes
-   `fstat` again, and parses with `parseTranscript(text, cutoff)`. The row is
-   written only when both `fstat` calls agree on device, inode, size and mtime and
-   the size equals the bytes read; it stores those values and the tail of
-   the bytes read. Otherwise the events are used for this run and nothing
-   is cached.
+4. on a miss, opens the file, takes `fstat` on the handle, reads up to the size
+   it gave, takes `fstat` again, and parses with `parseTranscript(text, cutoff)`,
+   or parses only the new lines when the row can be resumed (below). The row
+   stores the first `fstat`'s values and the tail of the bytes up to that size. It is
+   written when every byte up to that size was read and the second `fstat` gives
+   the same size and mtime, or a larger size: a file that grew during the read is a
+   log someone appended to, and the bytes before the first size are what they
+   were. Otherwise the events are used for this run and nothing is cached.
+
+### Resuming a transcript that grew
+
+The transcript of a session in use grows between any two runs, so its row is never
+a hit, and `cogload status` runs about once a minute. A miss resumes when all of
+these hold:
+
+- a row with this run's fingerprint exists for `(dev, ino)`, and its `from_ms`
+  is not later than this run's cutoff;
+- a `resume` row exists with that row's `size` and `from_ms`;
+- the file is larger than `size`;
+- the 4 KiB before `size` still have the hash `tail`.
+
+It then reads from `offset` (or from the start of those 4 KiB, if that is earlier) to
+the end, parses the text from `offset` with `state`, and puts the new events
+after the first `events` of the row. The new row keeps the old `from_ms`: its
+events were parsed from there, and a later cutoff would claim less than it holds.
+
+Anything else is a full read, as without a row:
+
+| The file since the row was written | What the run does |
+| --- | --- |
+| three records appended | parses those three |
+| half a record appended, then its other half | parses the half as today (it is not JSON, so it gives nothing), then the whole record once |
+| a whole record appended without its newline | counts it; the next run parses that line again and drops the first copy of its events |
+| appended to again while this run reads | parses up to the size at the open, writes the row; the next run resumes from it |
+| no newline in it yet | full read each time: there is no whole line to resume after |
+| cut shorter, or cut and grown past `size` | full read: smaller than `size`, or `tail` differs |
+| a line before the last 4 KiB removed or added | full read: the bytes before `size` moved, so `tail` differs |
+| replaced by a file with another inode | full read: no row |
+| same size, another mtime | full read: it did not grow |
+| past the longest string the engine can hold | skipped, as a full read skips it |
+| the row was written by another version | full read: its fingerprint differs, whatever `resume` holds |
+| run with a wider window than the row's | full read, and the row now has the wider window |
+
+A resume and a whole parse are one function: `parseTranscript` starts it with no
+state. It takes the state before the last, unended line, so what is stored never
+depends on a line that may still change.
+
+The `resume` row is written in the transaction that writes its `transcript` row
+and only if that row was written, so a killed run leaves either both or neither, and
+of two runs at once the last to commit leaves its own pair. A run that read less
+can commit last; the next one resumes from that earlier offset.
+
+A rewrite is unseen when it leaves the 4 KiB before `size` as they were
+and the file longer. Nothing Claude Code is known to do gives that: it appends, compaction
+included, and taking a record out moves every byte after it. A
+restore or a sync brings a new inode, or other bytes at `size`. What is left is an
+edit in place, of the same length, more than 4 KiB before the end, such as a
+secret masked with as many characters. It changes a number only if it changes a
+timestamp, an id or a token count. Without the resume the next append would have
+picked that edit up; now the row keeps the old events until the parser
+changes or a wider window is asked for. Closing it means hashing the whole
+file on each run, the read this avoids, so it is accepted; `--no-cache` rules it out.
+
+### What the check proves
 
 The transcript is an append-only log, and `size` with `tail` is what a log
 consumer keeps: an offset, and a check on the bytes just before it. The check
@@ -220,9 +307,8 @@ a sync of a different copy does. It does not catch a rewrite of the same
 length that keeps the inode, the mtime and the last 4 KiB; proving that would
 mean hashing the whole file, which is the read the cache exists to avoid.
 That case is accepted: Claude Code only appends to a transcript, and a run
-with `--no-cache` is the way to rule the cache out. The same offset and check
-are what reading only the appended part would need later (see Later),
-without a schema change.
+with `--no-cache` is the way to rule the cache out. The same check
+is what a resume rests on.
 
 All lookups are one `SELECT` over the `(dev, ino)` pairs of the run. All writes, the `used_at`
 updates and housekeeping go in one `BEGIN IMMEDIATE` transaction at the end
@@ -261,14 +347,16 @@ the `WHERE` is a guard the tests do not pin.
 
 The guarantee of identical output covers transcripts that do not change
 during the run. A transcript being written while cogload reads it gives
-different answers from one run to the next with or without a cache; the
-`fstat` pair only keeps such a read out of the cache, so a later run does
-not reuse a half-written snapshot.
+different answers from one run to the next with or without a cache. A run reads up to the
+size at the open, so a file appended to meanwhile is cached as it was then: leaving it
+out of the cache, as before the resume, meant that a busy session was read whole every
+time. The `fstat` pair keeps out a file that was rewritten or cut during the read.
 
 ### Housekeeping
 
 In the same transaction, rows with `used_at` older than 90
-days, the widest window cogload accepts, are deleted. There is no `VACUUM`;
+days, the widest window cogload accepts, are deleted, and so is each `resume` row
+left without its `transcript` row, by this or by an older cogload. There is no `VACUUM`;
 the file stays at a few megabytes.
 
 ## The core
@@ -323,11 +411,16 @@ The base contract forbids keeping a file path. The cache keys each row by
 the file's device and inode and stores nothing derived from the path. For a
 transcript older than the window it keeps five numbers from `stat` and the
 time of its last record, under the same key. Events
-carry what they carry today: timestamps, session ids, kinds and token counts. No message text, prompt
+carry what they carry today: timestamps, session ids, kinds and token counts. The state to
+resume with adds the ids of responses, questions and plans (`req_…`, `toolu_…`), which
+Claude's API makes up at random, and the name of the last permission mode. No message text, prompt
 length or title is stored. The base spec's privacy paragraph gains one
 sentence saying so, in this change. A transcript whose events carry a session
 id that is not a UUID is parsed and counted as usual but never cached, so a
-hand-made file cannot copy its own text into the cache.
+hand-made file cannot copy its own text into the cache. For the same reason a state is
+stored only when each id is `req_` or `toolu_` with 20 to 40 letters and digits (all 12,774
+measured had 24) and the mode is one word of letters. Any other transcript is
+cached without a state and read whole when it grows.
 
 ## Project rules this changes
 
@@ -376,6 +469,16 @@ lines on stderr differ by design and are asserted on their own.
   text, nor the SHA-256 of any fixture path.
 - A transcript renamed within the tree is a hit on the next run, and its
   output matches `--no-cache`.
+- A 1 MB transcript that grew: the next run prints what `--no-cache` prints and its
+  `read` line says 0.0 MB. The same over a chain of appends that splits what the
+  state carries: a `requestId` repeated, a question and its answer, a mode switch,
+  half a record, a record without its newline.
+- After a cut, an edit within the last 4 KiB, or a wider window, a transcript that then grew is
+  read whole and prints what `--no-cache` prints.
+- A transcript appended to during its first read is resumed by the next run.
+- A row an older cogload rewrote, beside a state from before, is not resumed.
+- A database without the `resume` table gains it and keeps its rows.
+- An id or a mode that is not of the known shape is not in the cache files.
 - An old-parser row for an unchanged file (written by a test with another
   fingerprint in `parser`) is a miss.
 
@@ -386,11 +489,3 @@ test; a hit that ignores `parser` must fail the old-parser test.
 
 Performance target: a warm `cogload card --json` on this machine, with no
 transcript changed since the last run, under 1 second.
-
-## Later
-
-A transcript that only grew could be read from where the last run stopped,
-at `size`, once `tail` matches, with the parser's
-state (`lastTs`, `lastMode`, the request and question ids)
-saved beside the row. That would make the open sessions free as well. It waits
-until the whole-file cache shows how much time is left in those files.
