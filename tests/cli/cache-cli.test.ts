@@ -614,6 +614,28 @@ fs.promises.open = async (path, ...rest) => {
     expect(read).toEqual(["1.0", "0.0"]);
   });
 
+  test("a cache.db corrupt only where the states are is replaced", async () => {
+    const { home, projects, file } = await big();
+    await spawn(home, projects);
+    const db = new Database(cacheDb(home), { readonly: true });
+    const { rootpage } = db.query<{ rootpage: number }, []>("SELECT rootpage FROM sqlite_schema WHERE name = 'resume'").get()!;
+    db.close();
+    const bytes = await readFile(cacheDb(home));
+    bytes.fill(0xab, (rootpage - 1) * 4096, (rootpage - 1) * 4096 + 512);
+    await writeFile(cacheDb(home), bytes);
+    const read: unknown[] = [];
+    for (const minute of [5, 6, 7]) {
+      await appendFile(file, prompt(at(minute), A) + "\n");
+      const run = await spawn(home, projects, "--verbose");
+      read.push([megabytes(run.err), run.out === (await uncached(projects)).out]);
+    }
+    expect(read).toEqual([
+      ["1.0", true],
+      ["1.0", true],
+      ["0.0", true],
+    ]);
+  });
+
   test("the state goes with its row", async () => {
     const { home, projects, file } = await big();
     await spawn(home, projects);

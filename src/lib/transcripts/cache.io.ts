@@ -399,7 +399,9 @@ function cacheOn(db: Database, parser: Uint8Array, path: string): TranscriptCach
           db.run("DELETE FROM transcript WHERE used_at < ?", [nowMs - KEEP_MS]);
           db.run("DELETE FROM resume WHERE (dev, ino) NOT IN (SELECT dev, ino FROM transcript)");
         }).immediate();
-      } catch {}
+      } catch (e) {
+        if (replaceable(e)) replace();
+      }
     },
 
     close() {

@@ -380,7 +380,9 @@ The cache is never a reason for a run to fail or to change its answer.
   fails too, the run goes on without a cache. Corruption past the header
   shows only when the lookup reads a damaged page, so a lookup that fails
   as corrupt is treated the same way: the file is recreated and the run
-  misses every file and fills the new one. Either way the run deletes the
+  misses every file and fills the new one. Damage where only the `resume` rows lie
+shows at the write, which reads all of them: the file is recreated then and the next run
+fills it. Either way the run deletes the
   file only if the path still holds the one it opened (same device and
   inode). For a file that fails to open, the run takes that identity
   before the open, and if there was no file it deletes nothing. If
@@ -478,6 +480,8 @@ lines on stderr differ by design and are asserted on their own.
 - A transcript appended to during its first read is resumed by the next run.
 - A row an older cogload rewrote, beside a state from before, is not resumed.
 - A database without the `resume` table gains it and keeps its rows.
+- A `cache.db` damaged only in its `resume` rows gives the `--no-cache` output, and
+  is recreated: the run after next resumes again.
 - An id or a mode that is not of the known shape is not in the cache files.
 - An old-parser row for an unchanged file (written by a test with another
   fingerprint in `parser`) is a miss.
