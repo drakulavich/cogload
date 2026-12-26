@@ -43,9 +43,13 @@ export async function openedWithin(ms: number): Promise<string[]> {
   return opened();
 }
 
+// Whether cogload started a program: it waits for that `sh`, so the answer is final once cogload has exited.
+export const startedOpener = () => Bun.file(`${log}.sh`).exists();
+
 // A run that exits without asking returns at once: a missing question fails an assertion.
-export async function runInTerminal(answer: string, args: string[], answerAfterMs = 0): Promise<{ code: number; out: string }> {
+export async function runInTerminal(answer: string, args: string[], answerAfterMs = 0): Promise<{ code: number; out: string; askedMs: number }> {
   let out = "";
+  const startedAt = performance.now();
   const decoder = new TextDecoder();
   const p = Bun.spawn(["bun", CLI, "--projects", projects, ...args], {
     cwd,
@@ -66,18 +70,19 @@ export async function runInTerminal(answer: string, args: string[], answerAfterM
     },
   });
   while (!out.includes("open it? [Y/n] ") && p.exitCode === null) await Bun.sleep(20);
+  const askedMs = performance.now() - startedAt;
   await Bun.sleep(answerAfterMs);
   if (p.exitCode === null) p.terminal!.write(answer);
   const code = await p.exited;
   p.terminal!.close();
-  return { code, out };
+  return { code, out, askedMs };
 }
 
 // The script points one stream away from the terminal; a run still going after `limitMs` is killed (code null).
 export async function runHalfTerminal(script: string, args: string[], limitMs = 5000): Promise<{ code: number | null; out: string }> {
   let out = "";
   const decoder = new TextDecoder();
-  const p = Bun.spawn(["sh", "-c", script, CLI, "--projects", projects, ...args], {
+  const p = Bun.spawn(["/bin/sh", "-c", script, CLI, "--projects", projects, ...args], {
     cwd,
     env: {
       ...process.env,
@@ -133,8 +138,13 @@ export function useCardCli(): void {
     for (const name of ["open", "xdg-open"]) {
       await writeFile(join(bin, name), '#!/bin/sh\nprintf \'%s\\n\' "$@" >> "$COGLOAD_TEST_LOG"\n', { mode: 0o755 });
     }
+    await writeFile(join(bin, "sh"), '#!/bin/sh\nprintf started >> "$COGLOAD_TEST_LOG.sh"\nexec /bin/sh "$@"\n', { mode: 0o755 });
+    Bun.spawnSync([join(bin, "sh"), "-c", ":"], { env: { ...process.env, COGLOAD_TEST_LOG: log } });
     Bun.spawnSync([join(bin, "open"), "warm"], { env: { ...process.env, COGLOAD_TEST_LOG: log } });
   });
   afterAll(() => rm(bin, { recursive: true, force: true }));
-  beforeEach(() => rm(log, { force: true }));
+  beforeEach(async () => {
+    await rm(log, { force: true });
+    await rm(`${log}.sh`, { force: true });
+  });
 }

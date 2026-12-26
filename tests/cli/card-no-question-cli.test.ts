@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { CLI, bin, cwd, home, log, openedWithin, projects, runHalfTerminal, useCardCli } from "../helpers/card-cli.ts";
+import { CLI, bin, cwd, home, log, startedOpener, projects, runHalfTerminal, useCardCli } from "../helpers/card-cli.ts";
 
 useCardCli();
 
@@ -26,7 +26,7 @@ describe("cogload card", () => {
     expect(code).toBe(0);
     expect(out.endsWith("wrote c.html\n")).toBe(true);
     expect(out).not.toContain("open it?");
-    expect(await openedWithin(1000)).toEqual([]);
+    expect(await startedOpener()).toBe(false);
   }, 10_000);
 
   test("with stdin a terminal but stdout a file there is no question and no read", async () => {
@@ -35,7 +35,7 @@ describe("cogload card", () => {
     const out = await readFile(join(cwd, "out.txt"), "utf8");
     expect(out.endsWith("wrote c.html\n")).toBe(true);
     expect(out).not.toContain("open it?");
-    expect(await openedWithin(1000)).toEqual([]);
+    expect(await startedOpener()).toBe(false);
   }, 10_000);
 
   test("with stdout a terminal but stdin a pipe there is no question and no read", async () => {
@@ -44,6 +44,6 @@ describe("cogload card", () => {
     expect(r.code).toBe(0);
     expect(r.out).toContain("wrote c.html\r\n");
     expect(r.out).not.toContain("open it?");
-    expect(await openedWithin(1000)).toEqual([]);
+    expect(await startedOpener()).toBe(false);
   }, 10_000);
 });
