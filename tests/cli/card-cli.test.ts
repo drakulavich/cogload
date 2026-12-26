@@ -204,6 +204,13 @@ describe("cogload card", () => {
     WEBVIEW_TEST_TIMEOUT,
   );
 
+  test("a picture into a missing directory fails before the draw", async () => {
+    // The draw's first step is a page in TMPDIR, so with none its line would be the one printed.
+    const r = await runWith({ TMPDIR: join(cwd, "no-tmp") }, "card", "--to", "2026-09-20", "--out", join(cwd, "missing", "c.png"));
+    expect(r.code).toBe(1);
+    expect(r.err).toBe("cogload: cannot write the card: check the --out directory\n");
+  });
+
   // root writes into a 0500 directory anyway
   test.skipIf(webviewMissing !== null || process.getuid?.() === 0)(
     "a picture into a locked directory says the same and names no path",
@@ -232,7 +239,8 @@ describe("cogload card", () => {
       try {
         const drawn = await runWith({ TMPDIR: tmp }, "card", "--to", "2026-09-20", "--out", "c.png");
         expect(drawn.code).toBe(0);
-        const unwritable = await runWith({ TMPDIR: tmp }, "card", "--to", "2026-09-20", "--out", join(cwd, "missing", "c.png"));
+        await mkdir(join(cwd, "taken.png")); // a directory in the way fails the write after the draw
+        const unwritable = await runWith({ TMPDIR: tmp }, "card", "--to", "2026-09-20", "--out", "taken.png");
         expect(unwritable.code).toBe(1);
         expect((await readdir(tmp)).filter((name) => name.startsWith("cogload-card-"))).toEqual([]);
       } finally {

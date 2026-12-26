@@ -1,7 +1,7 @@
 // The only module that reads the card assets, opens a Bun.WebView or Bun.Image,
 // writes the card, and starts another program: the opener that shows it.
-import { mkdtempSync, rmSync } from "node:fs";
-import { open, readFile, rename, rm, unlink, writeFile } from "node:fs/promises";
+import { constants, mkdtempSync, rmSync } from "node:fs";
+import { access, open, readFile, rename, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -51,6 +51,9 @@ export async function renderCard(html: string, out: string, timeoutMs = 15_000):
     await write(out, html);
     return;
   }
+  await access(dirname(out), constants.W_OK).catch(() => {
+    throw new CardWriteError();
+  });
   // Ctrl-C (or a hangup, or kill) mid-render would skip the finally below and
   // leave the page behind: remove it, then end as the signal would have.
   // Handlers before a synchronous mkdtemp: none can run with `dir` unset (#343).
