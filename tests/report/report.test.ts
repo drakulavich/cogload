@@ -54,6 +54,32 @@ describe("report", () => {
     });
   });
 
+  test("a transcript below a project's own directory adds nothing", async () => {
+    await withTempDir(async (dir) => {
+      const at = "2026-09-14T13:00:00.000Z";
+      await writeTree(dir, [
+        { path: "proj/a.jsonl", lines: [prompt(at, A)], mtime: at },
+        { path: "proj/scratch/b.jsonl", lines: [prompt(at, B)], mtime: at },
+        { path: "proj/session/memory/c.jsonl", lines: [prompt(at, C)], mtime: at },
+      ]);
+      const days = await report({ projects: dir, to: "2026-09-14", days: 1 });
+      expect(days[0]!.totals.prompts).toBe(1);
+    });
+  });
+
+  test("one project directory given as the root counts its own sessions", async () => {
+    await withTempDir(async (dir) => {
+      const at = "2026-09-14T13:00:00.000Z";
+      await writeTree(dir, [
+        { path: "proj-a/a.jsonl", lines: [prompt(at, A)], mtime: at },
+        { path: "proj-a/b.jsonl", lines: [prompt(at, B)], mtime: at },
+        { path: "proj-b/c.jsonl", lines: [prompt(at, C)], mtime: at },
+      ]);
+      const days = await report({ projects: join(dir, "proj-a"), to: "2026-09-14", days: 1 });
+      expect(days[0]!.totals.prompts).toBe(2);
+    });
+  });
+
   test("a file is chosen by its records, not its mtime: an old mtime with an in-window record counts, a file with no in-window record adds nothing", async () => {
     await withTempDir(async (dir) => {
       await writeTree(dir, [
@@ -101,6 +127,21 @@ describe("report", () => {
       await symlink(".", join(dir, "tangled/loop"));
       const days = await report({ projects: dir, to: "2026-09-14", days: 1 });
       expect(days[0]!.totals.prompts).toBe(2);
+    });
+  });
+
+  test("a symlinked project directory and a symlinked transcript are not read", async () => {
+    await withTempDir(async (dir) => {
+      const at = "2026-09-14T13:00:00.000Z";
+      await writeTree(dir, [
+        { path: "projects/proj/a.jsonl", lines: [prompt(at, A)], mtime: at },
+        { path: "elsewhere/b.jsonl", lines: [prompt(at, B)], mtime: at },
+        { path: "c.jsonl", lines: [prompt(at, C)], mtime: at },
+      ]);
+      await symlink(join(dir, "elsewhere"), join(dir, "projects/linked"));
+      await symlink(join(dir, "c.jsonl"), join(dir, "projects/proj/c.jsonl"));
+      const days = await report({ projects: join(dir, "projects"), to: "2026-09-14", days: 1 });
+      expect(days[0]!.totals.prompts).toBe(1);
     });
   });
 

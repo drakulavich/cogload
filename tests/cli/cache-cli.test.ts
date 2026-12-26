@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { appendFile, chmod, cp, mkdir, mkdtemp, readFile, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { assistant, copiedTo, prompt, writeTree } from "../helpers/transcript.ts";
+import { assistant, assistantText, bigToolResult, copiedTo, mode, prompt, question, toolResult, writeTree } from "../helpers/transcript.ts";
 
 const CLI = join(import.meta.dir, "../../src/cli/index.ts");
 const A = "aaaaaaaa-1111-4111-8111-111111111111";
@@ -86,16 +86,17 @@ function sql(home: string, statement: string): void {
     db.close();
   }
 }
-function rows(home: string): number {
+function rows(home: string, table = "transcript"): number {
   const db = new Database(cacheDb(home), { readonly: true });
   try {
-    return db.query<{ n: number }, []>("SELECT COUNT(*) AS n FROM transcript").get()!.n;
+    return db.query<{ n: number }, []>(`SELECT COUNT(*) AS n FROM ${table}`).get()!.n;
   } finally {
     db.close();
   }
 }
-function bucket(out: string, date: string, hour: number): { prompts: number } {
-  const day = (JSON.parse(out) as { date: string; buckets: { hour: number; prompts: number }[] }[]).find((d) => d.date === date);
+type Bucket = { hour: number; prompts: number; outputTokens: number; decisions: number; questions: number; modeSwitches: number };
+function bucket(out: string, date: string, hour: number): Pick<Bucket, "prompts"> & Partial<Bucket> {
+  const day = (JSON.parse(out) as { date: string; buckets: Bucket[] }[]).find((d) => d.date === date);
   return day?.buckets.find((b) => b.hour === hour) ?? { prompts: 0 };
 }
 
@@ -462,5 +463,200 @@ console.log([...seen].sort().join(" "));
       needles.push(Buffer.from(p), digest, Buffer.from(digest.toString("hex")));
     }
     for (const n of needles) expect(bytes.includes(n)).toBe(false);
+  });
+});
+
+describe("a transcript that grew", () => {
+  // Ids as Claude Code 2.1.299 writes them: a prefix and 24 letters and digits.
+  const req = (n: number) => `req_${String(n).padStart(24, "0")}`;
+  const TOOL = `toolu_${"0".repeat(24)}`;
+  const at = (minute: number) => `2026-09-14T10:${String(minute).padStart(2, "0")}:00.000Z`;
+  const megabytes = (err: string) => / ([\d.]+) MB, /.exec(lineOf(err, "read") ?? "")?.[1];
+
+  // One transcript of just over 1 MB, so that --verbose tells a whole read (1.0 MB) from the end of the file (0.0 MB).
+  async function big(...last: string[]): Promise<{ home: string; projects: string; file: string }> {
+    const projects = await temp("proj");
+    const lines = [prompt("2026-09-12T09:00:00.000Z", A), mode(A, "default"), prompt(at(0), A), bigToolResult(at(1), A, 1_000_000), ...last];
+    await writeTree(projects, [{ path: `${DIR}/a.jsonl`, lines, mtime: at(1) }]);
+    return { home: await temp("home"), projects, file: join(projects, DIR, "a.jsonl") };
+  }
+
+  test("only its new lines are read, whatever the last run stopped in the middle of", async () => {
+    const { home, projects, file } = await big(assistantText(at(2), A, 100, req(1)));
+    await spawn(home, projects);
+    const half = prompt(at(8), A);
+    const steps = [
+      assistantText(at(3), A, 100, req(1)) + "\n" + assistantText(at(3), A, 20, req(2)) + "\n",
+      mode(A, "plan") + "\n",
+      question(at(4), A, TOOL) + "\n",
+      toolResult(at(5), A, TOOL) + "\n",
+      half.slice(0, 90),
+      half.slice(90) + "\n",
+      prompt(at(9), A),
+      "\n" + prompt(at(10), A) + "\n",
+    ];
+    let out = "";
+    for (const step of steps) {
+      await appendFile(file, step);
+      const run = await spawn(home, projects, "--verbose");
+      out = run.out;
+      expect([megabytes(run.err), run.code, out]).toEqual(["0.0", 0, (await uncached(projects)).out]);
+    }
+    expect(bucket(out, "2026-09-14", 10)).toMatchObject({ prompts: 4, outputTokens: 120, questions: 1, modeSwitches: 1 });
+  }, 30_000);
+
+  test.each([
+    [
+      "mode switches wait for the first timestamp",
+      mode(A, "default") + "\n" + mode(A, "plan") + "\n",
+      prompt(at(2), A) + "\n",
+      { prompts: 1, modeSwitches: 1 },
+    ],
+    ["the first line has a byte order mark and no newline yet", "\ufeff" + prompt(at(1), A), "\n" + prompt(at(2), A) + "\n", { prompts: 2 }],
+    ["a byte order mark is not at the start of the file", prompt(at(1), A) + "\n", "\ufeff" + prompt(at(2), A) + "\n", { prompts: 1 }],
+  ])("%s: it counts as in one read", async (_, first, more, counts) => {
+    const { home, projects, file } = await big();
+    await writeFile(file, first);
+    await spawn(home, projects);
+    await appendFile(file, more);
+    const run = await spawn(home, projects);
+    expect(bucket(run.out, "2026-09-14", 10)).toMatchObject(counts);
+    expect(run.out).toBe((await uncached(projects)).out);
+  });
+
+  test("one appended to while it was read is resumed by the next run", async () => {
+    const { home, projects, file } = await big();
+    const preload = join(home, "append.ts");
+    await writeFile(
+      preload,
+      `import { createRequire } from "node:module";
+const fs = createRequire(import.meta.url)("node:fs");
+const open = fs.promises.open;
+fs.promises.open = async (path, ...rest) => {
+  const handle = await open(path, ...rest);
+  const stat = handle.stat.bind(handle);
+  let opened = false;
+  handle.stat = async () => {
+    const found = await stat();
+    if (!opened) fs.appendFileSync(path, ${JSON.stringify(prompt(at(2), A) + "\n")});
+    opened = true;
+    return found;
+  };
+  return handle;
+};
+`,
+    );
+    const p = Bun.spawn(["bun", "--preload", preload, CLI, "--projects", projects, "--to", "2026-09-14", "--json"], {
+      cwd,
+      env: { ...process.env, TZ: "UTC", HOME: home },
+    });
+    expect(await p.exited).toBe(0);
+    expect((await readFile(file, "utf8")).trimEnd().split("\n")).toHaveLength(5);
+    const next = await spawn(home, projects, "--verbose");
+    expect(megabytes(next.err)).toBe("0.0");
+    expect(bucket(next.out, "2026-09-14", 10).prompts).toBe(2);
+  });
+
+  test.each([
+    [
+      "cut, then grown past its old size",
+      (text: string) => text.split("\n").slice(0, 4).join("\n") + "\n" + [5, 6, 7].map((m) => prompt(at(m), A) + "\n").join(""),
+    ],
+    ["edited earlier and no longer than it was", (text: string) => text.replace(at(0), "2026-09-14T12:00:00.000Z")],
+    ["edited in its last 4 KiB", (text: string) => text.replace(at(2), "2026-09-14T12:02:00.000Z") + prompt(at(5), A) + "\n"],
+  ])("%s, it is read whole", async (_, change) => {
+    const { home, projects, file } = await big(prompt(at(2), A));
+    await spawn(home, projects);
+    await writeFile(file, change(await readFile(file, "utf8")));
+    const run = await spawn(home, projects, "--verbose");
+    expect([megabytes(run.err), run.out]).toEqual(["1.0", (await uncached(projects)).out]);
+  });
+
+  test("a wider window reads it whole, and a narrow run after that keeps the wide row", async () => {
+    const { home, projects, file } = await big();
+    const seen: unknown[] = [];
+    for (const days of ["1", "7", "1", "7"]) {
+      const run = await spawn(home, projects, "--days", days, "--verbose");
+      seen.push([days, megabytes(run.err), run.out === (await uncached(projects, "--days", days)).out]);
+      await appendFile(file, prompt(at(5), A) + "\n");
+    }
+    expect(seen).toEqual([
+      ["1", "1.0", true],
+      ["7", "1.0", true],
+      ["1", "0.0", true],
+      ["7", "0.0", true],
+    ]);
+  }, 30_000);
+
+  test.each([
+    ["an older cogload rewrote", "UPDATE transcript SET parser = x'00', events = CAST('{\"sessions\":[],\"events\":[]}' AS BLOB)"],
+    ["has another window than the state", "UPDATE transcript SET from_ms = from_ms - 1"],
+    ["has another size than the state", "UPDATE resume SET size = size - 1"],
+  ])("a row that %s is not resumed", async (_, rewrite) => {
+    const { home, projects, file } = await big();
+    await spawn(home, projects);
+    sql(home, rewrite);
+    await appendFile(file, prompt(at(5), A) + "\n");
+    const run = await spawn(home, projects, "--verbose");
+    expect([megabytes(run.err), run.out]).toEqual(["1.0", (await uncached(projects)).out]);
+  });
+
+  test("a cache.db from before the resume keeps its rows and gains the table", async () => {
+    const { home, projects, file } = await big();
+    await spawn(home, projects);
+    sql(home, "DROP TABLE resume");
+    expect(hitsOf((await spawn(home, projects, "--verbose")).err)).toEqual({ hits: 1, misses: 0 });
+    const read: unknown[] = [];
+    for (const minute of [5, 6]) {
+      await appendFile(file, prompt(at(minute), A) + "\n");
+      read.push(megabytes((await spawn(home, projects, "--verbose")).err));
+    }
+    expect(read).toEqual(["1.0", "0.0"]);
+  });
+
+  test("a cache.db corrupt only where the states are is replaced", async () => {
+    const { home, projects, file } = await big();
+    await spawn(home, projects);
+    const db = new Database(cacheDb(home), { readonly: true });
+    const { rootpage } = db.query<{ rootpage: number }, []>("SELECT rootpage FROM sqlite_schema WHERE name = 'resume'").get()!;
+    db.close();
+    const bytes = await readFile(cacheDb(home));
+    bytes.fill(0xab, (rootpage - 1) * 4096, (rootpage - 1) * 4096 + 512);
+    await writeFile(cacheDb(home), bytes);
+    const read: unknown[] = [];
+    for (const minute of [5, 6, 7]) {
+      await appendFile(file, prompt(at(minute), A) + "\n");
+      const run = await spawn(home, projects, "--verbose");
+      read.push([megabytes(run.err), run.out === (await uncached(projects)).out]);
+    }
+    expect(read).toEqual([
+      ["1.0", true],
+      ["1.0", true],
+      ["0.0", true],
+    ]);
+  });
+
+  test("the state goes with its row", async () => {
+    const { home, projects, file } = await big();
+    await spawn(home, projects);
+    expect(rows(home, "resume")).toBe(1);
+    await rm(file);
+    sql(home, "UPDATE transcript SET used_at = 0");
+    await spawn(home, projects);
+    expect(rows(home, "resume")).toBe(0);
+  });
+
+  test.each([
+    ["requestId", (m: string) => assistantText(at(2), A, 100, m)],
+    ["tool id", (m: string) => question(at(2), A, m)],
+    ["permission mode", (m: string) => mode(A, m)],
+  ])("text in place of a %s is not kept", async (_, line) => {
+    const marker = "cogload private marker";
+    const { home, projects } = await big(line(marker));
+    await spawn(home, projects);
+    expect(hitsOf((await spawn(home, projects, "--verbose")).err)).toEqual({ hits: 1, misses: 0 });
+    const cogload = join(home, ".claude", "cogload");
+    const files = (await Array.fromAsync(new Bun.Glob("cache.db*").scan(cogload))).map((f) => join(cogload, f));
+    expect(Buffer.concat(await Promise.all(files.map((f) => readFile(f)))).includes(marker)).toBe(false);
   });
 });

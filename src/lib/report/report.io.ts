@@ -1,7 +1,7 @@
 import { constants } from "node:buffer";
 import { open } from "node:fs/promises";
 import { analyzeEvents, windowBounds } from "../metrics/index.ts";
-import { tailHash, type Fresh, type TranscriptCache, parseTranscript, scan, type ScanEntry, type ScanStats } from "../transcripts/index.ts";
+import { tailHash, type Fresh, type Resume, type TranscriptCache, parseFrom, scan, type ScanEntry, type ScanStats } from "../transcripts/index.ts";
 import type { Day, Event } from "../types.ts";
 
 export type ReportOptions = { projects: string; to: string; days: number; now?: Date; streakFrom?: Date };
@@ -36,26 +36,52 @@ export function lap(timing?: Timing): number {
 // sequentially and 0.9 s in parallel. The cap keeps open files well under the limit.
 export const READERS = 16;
 
-type Read = { bytes: Buffer; stable: ScanEntry | null };
-type Parsed = { events: Event[]; fresh: Fresh | null };
+const NEWLINE = 10;
 
-// `stable` only when both fstat agree and every byte was read: a file written
-// during the read is used for this run and never cached. UTF-8 decodes to at
-// most one UTF-16 unit per byte, so a file within the engine's longest string
-// always decodes; a longer one is skipped like an unreadable one, before its
-// bytes are read, since decoding it would throw and fail the whole run.
-async function readWhole(entry: ScanEntry): Promise<Read> {
+type Read = { events: Event[]; bytes: number; fresh: Fresh | null };
+
+// Reads up to the size at the open: a file only appended to since is cached as
+// it was then, one cut or rewritten during the read is used for this run and
+// never cached. null: the file is not the one `resume` was stored for, grown.
+// UTF-8 decodes to at most one UTF-16 unit per byte, so a file within the
+// engine's longest string always decodes; a longer one is skipped like an
+// unreadable one, before its bytes are read, since decoding it would throw and
+// fail the whole run.
+async function readAndParse(entry: ScanEntry, cutoffMs: number, resume: Resume | null): Promise<Read | null> {
   const fh = await open(entry.path, "r");
   try {
     const before = await fh.stat();
     if (before.size > constants.MAX_STRING_LENGTH) throw new Error("longer than a string can hold");
-    const bytes = await fh.readFile();
+    const start = resume?.readFrom ?? 0;
+    const buffer = Buffer.allocUnsafe(Math.max(0, before.size - start));
+    let n = 0;
+    while (n < buffer.length) {
+      const { bytesRead } = await fh.read(buffer, n, buffer.length - n, start + n);
+      if (bytesRead === 0) break;
+      n += bytesRead;
+    }
     const after = await fh.stat();
-    const same =
-      before.dev === after.dev && before.ino === after.ino && before.size === after.size && before.mtimeMs === after.mtimeMs && before.size === bytes.length;
+    const stable = n === buffer.length && (after.size > before.size || (after.size === before.size && after.mtimeMs === before.mtimeMs));
+    const bytes = buffer.subarray(0, n);
+    if (resume && !(stable && tailHash(bytes.subarray(0, resume.size - start)).equals(resume.tail))) return null;
+    const fromMs = resume?.fromMs ?? cutoffMs;
+    const parsed = parseFrom(resume?.state ?? null, bytes.toString("utf8", resume ? resume.offset - start : 0), fromMs);
+    const known = resume?.events ?? [];
+    const events = known.concat(parsed.events);
     return {
-      bytes,
-      stable: same ? { path: entry.path, dev: after.dev, ino: after.ino, size: after.size, mtimeMs: after.mtimeMs } : null,
+      events,
+      bytes: n,
+      fresh: stable
+        ? {
+            entry: { path: entry.path, dev: before.dev, ino: before.ino, size: before.size, mtimeMs: before.mtimeMs },
+            tail: tailHash(bytes),
+            fromMs,
+            events,
+            offset: start + bytes.lastIndexOf(NEWLINE) + 1,
+            ended: known.length + parsed.ended,
+            state: parsed.state,
+          }
+        : null,
     };
   } finally {
     await fh.close();
@@ -66,29 +92,27 @@ export async function report(o: ReportOptions, timing?: Timing, cache?: Transcri
   const window = { to: o.to, days: o.days, now: o.now, streakFrom: o.streakFrom };
   const { cutoffMs } = windowBounds(window);
   const stats: ScanStats = { files: 0, tailChecks: 0, skipped: 0 };
-  const entries = scan(o.projects, cutoffMs, stats);
+  const entries = scan(o.projects, cutoffMs, stats, cache?.tails());
   const scanMs = lap(timing);
   const found = cache ? await cache.hits(entries, cutoffMs) : null;
   const hits = found ?? new Map<string, Event[]>();
   const lookupMs = found ? lap(timing) : 0; // no row without the cache: the next step takes the time
   const misses = entries.filter((e) => !hits.has(e.path));
-  const reads = new Map<string, Parsed>();
+  const reads = new Map<string, Read>();
   let next = 0;
   let bytes = 0;
   const reader = async (): Promise<void> => {
     while (next < misses.length) {
       const entry = misses[next++]!;
-      let r: Read;
       try {
-        r = await readWhole(entry);
+        // Parsed at once, so the raw bytes of at most READERS files are in memory at once.
+        const resume = cache?.resume(entry, cutoffMs) ?? null;
+        const r = (resume && (await readAndParse(entry, cutoffMs, resume))) ?? (await readAndParse(entry, cutoffMs, null))!;
+        bytes += r.bytes;
+        reads.set(entry.path, r);
       } catch {
         stats.skipped++;
-        continue;
       }
-      bytes += r.bytes.length;
-      // Parsed here, so the raw bytes of at most READERS files are in memory at once.
-      const events = parseTranscript(r.bytes.toString("utf8"), cutoffMs);
-      reads.set(entry.path, { events, fresh: r.stable && { entry: r.stable, tail: tailHash(r.bytes), fromMs: cutoffMs, events } });
     }
   };
   await Promise.all(Array.from({ length: Math.min(READERS, misses.length) }, reader));

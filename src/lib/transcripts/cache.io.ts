@@ -2,25 +2,37 @@
 // the system of record: every doubt here resolves to a miss, and no error leaves.
 import { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
-import { chmodSync, closeSync, mkdirSync, openSync, readFileSync, rmSync, statSync } from "node:fs";
+import { chmodSync, closeSync, mkdirSync, openSync, readFileSync, rmSync, type Stats, statSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { join } from "node:path";
-import type { ScanEntry } from "./scan.io.ts";
+import type { Parsed, ParserState } from "./parse.ts";
+import { type ScanEntry, type Tails, TAILS_VERSION } from "./scan.io.ts";
 import type { Event, EventKind } from "../types.ts";
 
-export type Fresh = { entry: ScanEntry; tail: Uint8Array; fromMs: number; events: Event[] };
+// `offset` is where the last, unended line begins; `ended` and `state` are of the lines before it.
+export type Fresh = Parsed & { entry: ScanEntry; tail: Uint8Array; fromMs: number; offset: number };
+// Where to go on reading a file that grew: `readFrom` also covers the bytes whose hash is `tail`.
+export type Resume = { size: number; tail: Uint8Array; readFrom: number; offset: number; fromMs: number; events: Event[]; state: ParserState };
 export type TranscriptCache = {
+  tails(): Tails;
   // null: the cache failed and is off for this run.
   hits(entries: ScanEntry[], cutoffMs: number): Promise<Map<string, Event[]> | null>;
+  resume(entry: ScanEntry, cutoffMs: number): Resume | null;
   save(hit: ScanEntry[], fresh: Fresh[], nowMs: number): void;
   close(): void;
 };
 
 const USER_VERSION = 1;
 const TAIL_BYTES = 4096;
+const TAILS_SAVE_MS = 1000;
 const READERS = 16;
 const KEEP_MS = 90 * 86_400_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// The state is copied from the transcript, so only what cannot be a person's text is stored.
+const API_ID = /^(req|toolu)_[A-Za-z0-9]{20,40}$/;
+const MODE = /^[A-Za-z]{1,20}$/;
+const storable = (s: ParserState): boolean =>
+  (s.lastMode === null || MODE.test(s.lastMode)) && [...s.seenRequestIds, ...s.askedIds].every((id) => API_ID.test(id));
 const KINDS: Record<EventKind, true> = {
   prompt: true,
   report: true,
@@ -34,7 +46,7 @@ const KINDS: Record<EventKind, true> = {
   activity: true,
 };
 
-export function tailHash(bytes: Uint8Array): Uint8Array {
+export function tailHash(bytes: Uint8Array): Buffer {
   return createHash("sha256")
     .update(bytes.subarray(Math.max(0, bytes.length - TAIL_BYTES)))
     .digest();
@@ -122,6 +134,19 @@ type Row = {
   events: Uint8Array;
 };
 
+type Tail = [dev: number, ino: number, size: number, mtimeMs: number, ctimeMs: number, lastMs: number];
+const TAIL_WIDTH = 6;
+
+function decodeTails(blob: Uint8Array | undefined): Map<number, Tail> {
+  const tails = new Map<number, Tail>();
+  if (!blob) return tails;
+  const n = new Float64Array(blob.slice().buffer);
+  for (let i = 0; i < n.length; i += TAIL_WIDTH) tails.set(n[i + 1]!, [n[i]!, n[i + 1]!, n[i + 2]!, n[i + 3]!, n[i + 4]!, n[i + 5]!]);
+  return tails;
+}
+
+type ResumeRow = Pick<Row, "size" | "tail" | "from_ms" | "events"> & { offset: number; ended: number; state: string };
+
 class Foreign extends Error {}
 
 // Only a file that is not ours is replaced; a locked or unopenable one is left alone.
@@ -146,12 +171,17 @@ function connect(path: string): Database {
     db.run("PRAGMA synchronous = NORMAL");
     db.transaction(() => {
       const { user_version } = db.query<{ user_version: number }, []>("PRAGMA user_version").get()!;
-      if (user_version === USER_VERSION) return;
-      if (user_version !== 0) throw new Foreign();
-      db.run(`CREATE TABLE transcript (
+      if (user_version !== USER_VERSION && user_version !== 0) throw new Foreign();
+      if (user_version === 0) {
+        db.run(`CREATE TABLE transcript (
         dev INTEGER NOT NULL, ino INTEGER NOT NULL, parser BLOB NOT NULL, size INTEGER NOT NULL, mtime_ms REAL NOT NULL,
         tail BLOB NOT NULL, from_ms REAL NOT NULL, used_at INTEGER NOT NULL, events BLOB NOT NULL, PRIMARY KEY (dev, ino))`);
-      db.run(`PRAGMA user_version = ${USER_VERSION}`);
+        db.run(`PRAGMA user_version = ${USER_VERSION}`);
+      }
+      db.run("CREATE TABLE IF NOT EXISTS tails (version INTEGER PRIMARY KEY, answers BLOB NOT NULL)");
+      db.run(`CREATE TABLE IF NOT EXISTS resume (
+        dev INTEGER NOT NULL, ino INTEGER NOT NULL, size INTEGER NOT NULL, from_ms REAL NOT NULL,
+        offset INTEGER NOT NULL, ended INTEGER NOT NULL, state TEXT NOT NULL, PRIMARY KEY (dev, ino))`);
     }).immediate();
     return db;
   } catch (e) {
@@ -218,7 +248,59 @@ function cacheOn(db: Database, parser: Uint8Array, path: string): TranscriptCach
   const opened = fileId(path);
   // Rows whose events did not decode: the conditional upsert would keep them.
   const broken: { dev: number; ino: number }[] = [];
+  const replace = (): boolean => {
+    try {
+      db.close();
+    } catch {}
+    try {
+      // Only the file this run opened: a different one at the path is
+      // another run's fresh cache. Unlinking a file another run still has
+      // open is fine for a cache: its descriptors stay valid, its writes are lost.
+      if (opened !== null && fileId(path) === opened) remove(path);
+      db = connect(path);
+      return true;
+    } catch {
+      return false;
+    }
+  };
   return {
+    tails() {
+      let stored = new Map<number, Tail>();
+      try {
+        stored = decodeTails(db.query<{ answers: Uint8Array }, [number]>("SELECT answers FROM tails WHERE version = ?").get(TAILS_VERSION)?.answers);
+      } catch (e) {
+        if (replaceable(e)) replace();
+      }
+      const seen = new Map<number, Tail>();
+      let unsaved = false;
+      let triedAt = performance.now();
+      const write = (tails: Map<number, Tail>): void => {
+        try {
+          const blob = new Uint8Array(new Float64Array([...tails.values()].flat()).buffer);
+          db.query("INSERT OR REPLACE INTO tails (version, answers) VALUES (?, ?)").run(TAILS_VERSION, blob);
+          unsaved = false;
+        } catch {}
+        triedAt = performance.now();
+      };
+      return {
+        get(st: Stats) {
+          const t = stored.get(st.ino);
+          if (!t || t[0] !== st.dev || t[2] !== st.size || t[3] !== st.mtimeMs || t[4] !== st.ctimeMs) return undefined;
+          seen.set(st.ino, t);
+          return t[5];
+        },
+        add(st: Stats, lastMs: number) {
+          if (st.ino === 0) return;
+          seen.set(st.ino, [st.dev, st.ino, st.size, st.mtimeMs, st.ctimeMs, lastMs]);
+          unsaved = true;
+          if (performance.now() - triedAt > TAILS_SAVE_MS) write(new Map([...stored, ...seen]));
+        },
+        save() {
+          if (unsaved) write(seen);
+        },
+      };
+    },
+
     async hits(entries, cutoffMs) {
       const found = new Map<string, Event[]>();
       try {
@@ -249,25 +331,31 @@ function cacheOn(db: Database, parser: Uint8Array, path: string): TranscriptCach
       } catch (e) {
         found.clear();
         broken.length = 0;
-        if (!replaceable(e)) {
-          failed = true;
-          return null;
-        }
-        try {
-          db.close();
-        } catch {}
-        try {
-          // Only the file this run opened: a different one at the path is
-          // another run's fresh cache. Unlinking a file another run still has
-          // open is fine for a cache: its descriptors stay valid, its writes are lost.
-          if (opened !== null && fileId(path) === opened) remove(path);
-          db = connect(path);
-        } catch {
+        if (!replaceable(e) || !replace()) {
           failed = true;
           return null;
         }
       }
       return found;
+    },
+
+    resume(entry, cutoffMs) {
+      if (failed) return null;
+      try {
+        const row = db
+          .query<ResumeRow, [Uint8Array, number, number, number, number]>(
+            `SELECT size, tail, from_ms, transcript.events, offset, ended, state FROM transcript JOIN resume USING (dev, ino, size, from_ms)
+             WHERE parser = ? AND dev = ? AND ino = ? AND size < ? AND from_ms <= ?`,
+          )
+          .get(parser, entry.dev, entry.ino, entry.size, cutoffMs);
+        const events = row && decode(row.events);
+        if (!events) return null;
+        const { size, tail, offset } = row;
+        const readFrom = Math.max(0, Math.min(offset, size - TAIL_BYTES));
+        return { size, tail, readFrom, offset, fromMs: row.from_ms, events: events.slice(0, row.ended), state: JSON.parse(row.state) as ParserState };
+      } catch {
+        return null;
+      }
     },
 
     save(hit, fresh, nowMs) {
@@ -284,13 +372,17 @@ function cacheOn(db: Database, parser: Uint8Array, path: string): TranscriptCach
         );
         const touch = db.query("UPDATE transcript SET used_at = $now WHERE dev = $dev AND ino = $ino");
         const drop = db.query("DELETE FROM transcript WHERE dev = $dev AND ino = $ino");
+        const forget = db.query("DELETE FROM resume WHERE dev = $dev AND ino = $ino");
+        const remember = db.query(
+          "INSERT INTO resume (dev, ino, size, from_ms, offset, ended, state) VALUES ($dev, $ino, $size, $from, $offset, $ended, $state)",
+        );
         db.transaction(() => {
           for (const k of broken) drop.run(k);
-          for (const { entry: e, tail, fromMs, events } of fresh) {
+          for (const { entry: e, tail, fromMs, events, offset, ended, state } of fresh) {
             if (e.ino === 0 || !events.every((ev) => UUID.test(ev.sessionId))) continue;
+            const key = { dev: e.dev, ino: e.ino };
             upsert.run({
-              dev: e.dev,
-              ino: e.ino,
+              ...key,
               parser,
               size: e.size,
               mtime: e.mtimeMs,
@@ -299,11 +391,16 @@ function cacheOn(db: Database, parser: Uint8Array, path: string): TranscriptCach
               now: nowMs,
               events: encode(events),
             });
+            forget.run(key);
+            if (offset > 0 && storable(state)) remember.run({ ...key, size: e.size, from: fromMs, offset, ended, state: JSON.stringify(state) });
           }
           for (const e of hit) if (e.ino !== 0) touch.run({ now: nowMs, dev: e.dev, ino: e.ino });
           db.run("DELETE FROM transcript WHERE used_at < ?", [nowMs - KEEP_MS]);
+          db.run("DELETE FROM resume WHERE (dev, ino) NOT IN (SELECT dev, ino FROM transcript)");
         }).immediate();
-      } catch {}
+      } catch (e) {
+        if (replaceable(e)) replace();
+      }
     },
 
     close() {
