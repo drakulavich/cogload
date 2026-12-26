@@ -29,7 +29,7 @@ Claude Code writes a JSONL transcript for every session under `~/.claude/project
 | `--days <N>`, `--from <date>`, `--to <date>` | The window. A date is `YYYY-MM-DD`, `today` or `yesterday`. `--days=30` works as well as `--days 30`. |
 | `--explain` | With a day: the six weighted parts behind each index. A part at its cap shows its points, then how many times its norm the raw value reached: `25 2.5×` is 11 sessions, (11 − 1) / 4. |
 | `--json` | Print the whole window as one JSON document instead of a table. |
-| `--projects <dir>` | Read this directory instead of `~/.claude/projects`. |
+| `--projects <dir>` | Read this directory instead of `~/.claude/projects`. It should hold `<project>/<session>.jsonl`; when it holds no transcript where cogload looks, one line on stderr says so. |
 | `--out <path>` | Where `card` writes instead of `~/Downloads`; the extension picks the format. |
 | `--no-color` | Plain glyphs and peaks with no ANSI codes. `NO_COLOR` in the environment does the same. |
 | `--no-cache` | Read and parse every transcript again instead of using `~/.claude/cogload/cache.db`. |

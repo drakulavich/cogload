@@ -293,6 +293,17 @@ calendar date, or the words `today` and `yesterday`. Any other value, an
 unknown command or an unknown flag prints one line plus `run 'cogload --help'
 for usage` to stderr, exit 2.
 
+When `--projects` was passed and the walk finds no `.jsonl` at all, stderr gets
+`cogload: no transcripts in the --projects directory: it should hold <project>/<session>.jsonl`;
+stdout and the exit code stay as they are. A parent of `projects` is the usual
+cause (#377).
+
+| `--projects` | Files the walk finds | The line |
+|---|---|---|
+| passed | none, or only deeper ones | yes |
+| passed | some, all outside the window | no |
+| not passed | none | no |
+
 Errors: a missing or unreadable projects directory prints one line to stderr
 without the path, exit 1. Anything unexpected prints one line to stderr, never
 a stack trace, exit 1. A window with no data prints the empty grid (or, for a
