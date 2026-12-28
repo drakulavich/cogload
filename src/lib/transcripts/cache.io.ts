@@ -44,7 +44,7 @@ function fingerprint(): Uint8Array {
   const h = createHash("sha256");
   h.update(readFileSync(new URL("./parse.ts", import.meta.url)));
   h.update(readFileSync(new URL("../types.ts", import.meta.url)));
-  h.update(String((JSON.parse(readFileSync(new URL("../../../package.json", import.meta.url), "utf8")) as { version?: unknown }).version));
+  h.update(readFileSync(new URL("./cache.io.ts", import.meta.url)));
   return h.digest();
 }
 

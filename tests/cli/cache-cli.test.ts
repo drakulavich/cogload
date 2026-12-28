@@ -59,8 +59,9 @@ async function setup(): Promise<{ home: string; projects: string }> {
   return { home: await temp("home"), projects };
 }
 
-async function spawn(home: string, projects: string, ...args: string[]): Promise<{ code: number; out: string; err: string }> {
-  const p = Bun.spawn(["bun", CLI, "--projects", projects, "--to", "2026-09-14", "--json", ...args], {
+const spawn = (home: string, projects: string, ...args: string[]) => spawnCli(CLI, home, projects, ...args);
+async function spawnCli(cli: string, home: string, projects: string, ...args: string[]): Promise<{ code: number; out: string; err: string }> {
+  const p = Bun.spawn(["bun", cli, "--projects", projects, "--to", "2026-09-14", "--json", ...args], {
     cwd,
     stdout: "pipe",
     stderr: "pipe",
@@ -247,6 +248,32 @@ describe("the transcript cache", () => {
     expect(run2.code).toBe(0);
     expect(run2.out).toBe((await uncached(projects)).out);
     expect(hitsOf(run2.err).misses).toBe(3);
+  });
+
+  test("a release that leaves the parser alone reads no file, and one that edits it, or how events are stored, reads them all", async () => {
+    const { home, projects } = await setup();
+    const release = async (version: string, ...edited: string[]): Promise<string> => {
+      const dir = await temp("release");
+      await cp(join(import.meta.dir, "../../src"), join(dir, "src"), { recursive: true });
+      await writeFile(join(dir, "package.json"), JSON.stringify({ version, type: "module" }));
+      for (const f of edited) await appendFile(join(dir, f), "// edited\n");
+      return join(dir, "src/cli/index.ts");
+    };
+    await spawnCli(await release("1.0.0"), home, projects);
+    const same = await spawnCli(await release("1.0.1"), home, projects, "--verbose");
+    const shape = await spawnCli(await release("1.0.2", "src/lib/types.ts"), home, projects, "--verbose");
+    const parser = await spawnCli(await release("1.0.3", "src/lib/types.ts", "src/lib/transcripts/parse.ts"), home, projects, "--verbose");
+    const codec = await spawnCli(
+      await release("1.0.4", "src/lib/types.ts", "src/lib/transcripts/parse.ts", "src/lib/transcripts/cache.io.ts"),
+      home,
+      projects,
+      "--verbose",
+    );
+    const expected = (await uncached(projects)).out;
+    expect([same.out, shape.out, parser.out, codec.out]).toEqual(Array(4).fill(expected));
+    expect(hitsOf(same.err)).toEqual({ hits: 3, misses: 0 });
+    expect(lineOf(same.err, "read")).toMatch(/^read\s+0 files, /);
+    expect([hitsOf(shape.err), hitsOf(parser.err), hitsOf(codec.err)]).toEqual(Array(3).fill({ hits: 0, misses: 3 }));
   });
 
   test("a cache.db that is plain text is replaced", async () => {
