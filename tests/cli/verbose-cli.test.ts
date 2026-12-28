@@ -41,6 +41,8 @@ beforeAll(async () => {
       mtime: "2026-09-01T13:00:00.000Z",
     },
   ]);
+  // The tests run at once, and runs that create the same cache together can go on without one.
+  await run("status");
 });
 afterAll(async () => {
   await rm(root, { recursive: true, force: true });
