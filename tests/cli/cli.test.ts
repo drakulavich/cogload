@@ -48,8 +48,9 @@ const first = async (...args: string[]): Promise<[number, string]> => {
 };
 const utcDay = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
 
-async function run(...args: string[]): Promise<{ code: number; out: string; err: string }> {
-  const p = Bun.spawn(["bun", CLI, "--projects", root, ...args], {
+const run = (...args: string[]) => runFrom(root, ...args);
+async function runFrom(projects: string, ...args: string[]): Promise<{ code: number; out: string; err: string }> {
+  const p = Bun.spawn(["bun", CLI, "--projects", projects, ...args], {
     stdout: "pipe",
     stderr: "pipe",
     env: { ...process.env, TZ: "UTC", NO_COLOR: "1", HOME: home },
@@ -245,6 +246,23 @@ describe("cli", () => {
       ["--out", "card"],
     ] as const) {
       expect(await first(...(cmd ? [cmd] : []), flag, "-1")).toEqual([2, `cogload: ${flag} needs a value`]);
+    }
+  });
+
+  test("--projects at the parent of a projects directory prints what the directory itself does", async () => {
+    const parent = await mkdtemp(join(tmpdir(), "cogload-cli-parent-"));
+    try {
+      const at = "2026-09-14T13:00:00.000Z";
+      await writeTree(parent, [
+        { path: "projects/-Users-me-proj/a.jsonl", lines: [prompt(at, A)], mtime: at },
+        { path: "history.jsonl", lines: ['{"display":"placeholder","timestamp":1789390800000}'], mtime: at },
+      ]);
+      const grid = (dir: string) => runFrom(dir, "--to", "2026-09-14", "--days", "1", "--json");
+      const [above, itself] = await Promise.all([grid(parent), grid(join(parent, "projects"))]);
+      expect(JSON.parse(itself.out)[0].totals.prompts).toBe(1);
+      expect(above).toEqual(itself);
+    } finally {
+      await rm(parent, { recursive: true, force: true });
     }
   });
 

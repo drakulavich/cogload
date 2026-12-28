@@ -1,5 +1,6 @@
 import { localDate } from "../lib/metrics/index.ts";
 import { type Focus, instantOf, type RestEvent } from "../lib/rests/index.ts";
+import { projectsIn } from "../lib/transcripts/index.ts";
 
 export const USAGE = `usage: cogload [window]                 the last 7 days, one cell per hour
        cogload today|yesterday|<date>   one day, one row per active hour
@@ -184,7 +185,7 @@ export function parseArgs(argv: string[], now: Date, env: Record<string, string 
         a.cache = false;
         break;
       case "--projects":
-        a.projects = value();
+        a.projects = projectsIn(value());
         break;
       case "--from":
         from = value();

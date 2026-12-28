@@ -8,7 +8,7 @@ the map.
 
 ```mermaid
 flowchart LR
-  T["~/.claude/projects/**/*.jsonl<br/>(one file per session)"] --> S["scan<br/>files that touch the window"]
+  T["~/.claude/projects/*/*.jsonl<br/>(one file per session)"] --> S["scan<br/>files that touch the window"]
   S --> P["parse<br/>records → events"]
   P --> O["sort<br/>by time, then session"]
   O --> F["fold<br/>one bucket per local hour"]
@@ -29,8 +29,9 @@ message text survives past `parse`.
 
 ## 1. Which files are read
 
-`scan` walks `~/.claude/projects/**/*.jsonl` (or `--projects <dir>`) and skips
-`subagents/` directories, so a subagent's own transcript never counts. A file
+`scan` lists `~/.claude/projects/*/*.jsonl` (or the same under `--projects <dir>`)
+and goes no deeper, so a subagent's own transcript under `subagents/` never
+counts, nor does a copy of a session in a directory below the project's. A file
 is read when its modification time falls inside the window, or, when it does
 not, when the last timestamp in its final 64 KB does: a restored or synced file
 is not dropped because the file system calls it old. Nothing from that tail is

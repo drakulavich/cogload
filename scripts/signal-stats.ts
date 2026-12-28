@@ -11,7 +11,7 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { windowBounds } from "../src/lib/metrics/index.ts";
-import { parseTranscript, scan } from "../src/lib/transcripts/index.ts";
+import { parseTranscript, projectsIn, scan } from "../src/lib/transcripts/index.ts";
 import type { EventKind } from "../src/lib/types.ts";
 
 type Bucket = {
@@ -56,7 +56,7 @@ function parseArgs(argv: string[], now: Date): Args {
         a.to = value();
         break;
       case "--projects":
-        a.projects = value();
+        a.projects = projectsIn(value());
         break;
       case "--json":
         a.json = true;
