@@ -314,7 +314,8 @@ the upsert below kept a wider row instead, the state no longer has that row's
 
 A rewrite is unseen when it leaves the 4 KiB before `size` as they were
 and the file longer. Nothing Claude Code is known to do gives that: it appends, compaction
-included, and taking a record out moves every byte after it. A
+included, and taking a record out or putting one in moves every byte after it. Moved bytes look
+unmoved only when more than 4 KiB of lines repeat exactly; each record of a real transcript has its own `uuid`. A
 restore or a sync brings a new inode, or other bytes at `size`. What is left is an
 edit in place, of the same length, more than 4 KiB before the end, such as a
 secret masked with as many characters. It changes a number only if it changes a
@@ -335,7 +336,7 @@ That case is accepted: Claude Code only appends to a transcript, and a run
 with `--no-cache` is the way to rule the cache out. The same check
 is what a resume rests on.
 
-All lookups are one `SELECT` over the `(dev, ino)` pairs of the run. All writes, the `used_at`
+The hits are one `SELECT` over the `(dev, ino)` pairs of the run, and each miss looks up its row to resume from with one more. All writes, the `used_at`
 updates and housekeeping go in one `BEGIN IMMEDIATE` transaction at the end
 of the run; only the `tails` row is written earlier (Old transcripts). The events from hits and misses are concatenated in that sorted
 path order, the order `analyze()` builds, so equal events keep their order

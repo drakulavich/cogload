@@ -521,6 +521,8 @@ describe("a transcript that grew", () => {
       half.slice(90) + "\n",
       prompt(at(9), A),
       "\n" + prompt(at(10), A) + "\n",
+      assistantText(at(11), A, 7, req(3)),
+      "\n",
     ];
     let out = "";
     for (const step of steps) {
@@ -529,7 +531,7 @@ describe("a transcript that grew", () => {
       out = run.out;
       expect([megabytes(run.err), run.code, out]).toEqual(["0.0", 0, (await uncached(projects)).out]);
     }
-    expect(bucket(out, "2026-09-14", 10)).toMatchObject({ prompts: 4, outputTokens: 120, questions: 1, modeSwitches: 1 });
+    expect(bucket(out, "2026-09-14", 10)).toMatchObject({ prompts: 4, outputTokens: 127, questions: 1, modeSwitches: 1 });
   }, 30_000);
 
   test.each([
@@ -639,6 +641,10 @@ fs.promises.open = async (path, ...rest) => {
       read.push(megabytes((await spawn(home, projects, "--verbose")).err));
     }
     expect(read).toEqual(["1.0", "0.0"]);
+    // An older cogload deletes a cache.db of another version.
+    const db = new Database(cacheDb(home), { readonly: true });
+    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 1 });
+    db.close();
   });
 
   test("a cache.db corrupt only where the states are is replaced", async () => {
