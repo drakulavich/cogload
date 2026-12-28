@@ -66,7 +66,7 @@ export async function report(o: ReportOptions, timing?: Timing, cache?: Transcri
   const window = { to: o.to, days: o.days, now: o.now, streakFrom: o.streakFrom };
   const { cutoffMs } = windowBounds(window);
   const stats: ScanStats = { files: 0, tailChecks: 0, skipped: 0 };
-  const entries = scan(o.projects, cutoffMs, stats);
+  const entries = scan(o.projects, cutoffMs, stats, cache?.tails());
   const scanMs = lap(timing);
   const found = cache ? await cache.hits(entries, cutoffMs) : null;
   const hits = found ?? new Map<string, Event[]>();
