@@ -6,6 +6,7 @@ printWidth = 160
 
 [test]
 preload = ["./tests/helpers/no-color.ts"]
+concurrentTestGlob = "**/tests/cli/{cache,cli,focus,pipe,rests,signal,status,trend,verbose}*.test.ts"
 
 [lint]
 typeAware = true
@@ -56,6 +57,15 @@ no-restricted-globals = [
   { name = "Bun", message = "Pure code takes data as arguments. Move this into a *.io.ts file of the feature, or into src/cli/commands.io.ts." },
   { name = "process", message = "Pure code takes data as arguments. Move this into a *.io.ts file of the feature, or into src/cli/commands.io.ts." },
   { name = "Buffer", message = "Pure code takes data as arguments. Move this into a *.io.ts file of the feature, or into src/cli/commands.io.ts." },
+]
+
+[[lint.overrides]]
+files = ["src/lib/transcripts/parse.ts"]
+
+[lint.overrides.rules]
+no-restricted-syntax = [
+  "error",
+  { selector = "ImportDeclaration[importKind!='type'], ImportExpression", message = "The cache knows a parser by the bytes of parse.ts and types.ts, so an edit to an imported module would leave stale rows in use. Keep the code in parse.ts, or hash the module in fingerprint() in cache.io.ts." },
 ]
 
 [[lint.overrides]]
