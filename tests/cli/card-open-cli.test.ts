@@ -28,8 +28,11 @@ describe("cogload card", () => {
   test("--verbose leaves the wait for an answer out of the total", async () => {
     const r = await runInTerminal("n\r", ["card", "--to", "2026-09-20", "--out", "c.html", "--verbose"], 300);
     expect(r.code).toBe(0);
-    const ms = Object.fromEntries([...r.out.matchAll(/^(\w+) .* (\d+) ms\r?$/gm)].map((m) => [m[1], Number(m[2])]));
+    const ms: Record<string, number> = Object.fromEntries([...r.out.matchAll(/^(\w+) .* (\d+) ms\r?$/gm)].map((m) => [m[1], Number(m[2])]));
     expect(ms.total).toBeGreaterThan(0);
-    expect(ms.print).toBeLessThan(300); // the rows add up to the total, so a wait counted anywhere after the render is here
+    expect(ms.print).toBeLessThan(300);
+    const { total, ...rows } = ms;
+    const sum = Object.values(rows).reduce((n, row) => n + row, 0);
+    expect(Math.abs(total! - sum)).toBeLessThanOrEqual((Object.keys(rows).length + 1) / 2); // each number is rounded on its own
   }, 20_000);
 });
