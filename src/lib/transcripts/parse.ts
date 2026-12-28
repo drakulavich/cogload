@@ -50,22 +50,39 @@ function olderThan(line: string, cutoffMs: number): boolean {
   return any;
 }
 
-export function parseTranscript(text: string, cutoffMs = -Infinity): Event[] {
+// What the lines before an offset leave for the lines after it. Stored in the cache.
+export type ParserState = {
+  lastTs: number | null;
+  lastMode: string | null;
+  pendingModeChanges: number;
+  seenRequestIds: string[];
+  askedIds: string[];
+};
+// `state` and `ended`, a count of events, stand before the last line, which has no newline yet and may change.
+export type Parsed = { events: Event[]; ended: number; state: ParserState };
+
+export const parseTranscript = (text: string, cutoffMs = -Infinity): Event[] => parseFrom(null, text, cutoffMs).events;
+
+export function parseFrom(from: ParserState | null, text: string, cutoffMs: number): Parsed {
   const events: Event[] = [];
-  let lastTs: number | null = null;
-  let lastMode: string | null = null;
-  let pendingModeChanges = 0;
+  let lastTs = from?.lastTs ?? null;
+  let lastMode = from?.lastMode ?? null;
+  let pendingModeChanges = from?.pendingModeChanges ?? 0;
   // Claude Code writes one record per content block of a response, repeating
   // the requestId and usage; only the first qualifying record counts.
-  const seenRequestIds = new Set<string>();
+  const seenRequestIds = new Set(from?.seenRequestIds);
   // Ids of the two tools whose result the human writes; every other
   // `tool_result` is the machine reporting back.
-  const askedIds = new Set<string>();
+  const askedIds = new Set(from?.askedIds);
+  let atLastLine: Omit<Parsed, "events"> | undefined;
 
   // Claude Code writes no byte order mark, but an editor can; left in, it would
   // make the first record invalid JSON.
-  const body = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
-  for (const line of body.split("\n")) {
+  const body = from === null && text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+  const lines = body.split("\n");
+  for (const [i, line] of lines.entries()) {
+    if (i === lines.length - 1)
+      atLastLine = { ended: events.length, state: { lastTs, lastMode, pendingModeChanges, seenRequestIds: [...seenRequestIds], askedIds: [...askedIds] } };
     if (line.trim() === "") continue;
     if (lastTs !== null && lastTs < cutoffMs && olderThan(line, cutoffMs)) continue;
     let rec: unknown;
@@ -144,5 +161,5 @@ export function parseTranscript(text: string, cutoffMs = -Infinity): Event[] {
     }
     if (rec.sessionKind === "bg") for (let i = first; i < events.length; i++) if (events[i]!.kind !== "mode_change") events[i]!.bg = true;
   }
-  return events;
+  return { events, ...atLastLine! };
 }
