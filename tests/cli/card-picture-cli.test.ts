@@ -2,7 +2,22 @@ import { describe, expect, test } from "bun:test";
 import { mkdtemp, readFile, readdir, realpath, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CLI, bin, cwd, files, home, log, openedWithin, projects, run, runHalfTerminal, runInTerminal, runWith, useCardCli } from "../helpers/card-cli.ts";
+import {
+  CLI,
+  bin,
+  cwd,
+  files,
+  home,
+  log,
+  openedWithin,
+  projects,
+  run,
+  runHalfTerminal,
+  runInTerminal,
+  runWith,
+  startedOpener,
+  useCardCli,
+} from "../helpers/card-cli.ts";
 import { WEBVIEW_TEST_TIMEOUT, webviewMissing } from "../helpers/webview.ts";
 
 useCardCli();
@@ -161,7 +176,7 @@ describe("cogload card", () => {
       p.terminal!.close();
       expect(code).toBe(0);
       expect(out).toContain("open it? [Y/n] ");
-      expect(await openedWithin(1000)).toEqual([]);
+      expect(await startedOpener()).toBe(false);
     },
     WEBVIEW_TEST_TIMEOUT,
   );

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,7 +6,7 @@ import { join } from "node:path";
 const CLI = join(import.meta.dir, "../../src/cli/index.ts");
 const projects = join(import.meta.dir, "../fixtures/busy-week/projects");
 const dirs: string[] = [];
-afterEach(async () => {
+afterAll(async () => {
   for (const d of dirs.splice(0)) await rm(d, { recursive: true, force: true });
 });
 const tempDir = async (): Promise<string> => {
