@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { reportDays } from "../helpers/days.ts";
-import { assistant, meta, prompt, sdk, sidechain, transcript } from "../helpers/transcript.ts";
+import { assistant, assistantText, meta, mode, prompt, sdk, sidechain, transcript } from "../helpers/transcript.ts";
 
 const S = "11111111-1111-4111-8111-111111111111";
 const W = { to: "2026-09-14", days: 1 };
@@ -49,6 +49,14 @@ describe("noise in transcripts", () => {
     const t = transcript([prompt(at("00"), S), prompt(at("01"), S)]);
     const b = (await reportDays([{ ...t, text: `\uFEFF${t.text}` }], W))[0]!.buckets[13]!;
     expect(b.prompts).toBe(2);
+  });
+
+  test("records written with spaces around their colons are read", async () => {
+    const spaced = (line: string) => JSON.stringify(JSON.parse(line), null, 1).replaceAll("\n", " ").replaceAll('":', '" :  ');
+    const records = [mode(S, "default"), prompt(at("00"), S), mode(S, "plan"), assistantText(at("01"), S, 120, "req_spaced")];
+    expect(spaced(records[1]!)).toContain('"type" :   "user"');
+    const b = (await reportDays([transcript(records.map(spaced))], W))[0]!.buckets[13]!;
+    expect([b.prompts, b.modeSwitches, b.outputTokens]).toEqual([1, 1, 120]);
   });
 
   test("bookkeeping records are ignored", async () => {
