@@ -111,12 +111,12 @@ for them and the file may sit in a directory other tools read.
   rename wins, and both files were complete. Renders are seconds apart and a
   run is under a second, so runs do not pile up.
 - The temporary file is removed on every path out of a failed write. One
-  left by a crash (a kill between create and rename) stays where it is:
-  cogload never opens, reuses or deletes a temporary file it did not create
-  in this run, because from the outside a crashed run and a slow one look
-  the same, and deleting a slow run's file would break the promise above.
-  Such a leftover is a few hundred bytes with a name no later run picks, and
-  a person may delete it by hand.
+  left by a crash (a kill between create and rename) is removed by a later
+  run, after its own rename, once the file is more than an hour old: from the
+  outside a crashed run and a slow one look the same, but no run lives for an
+  hour. A younger one is left alone, since deleting a slow run's file would
+  break the promise above. A leftover that cannot be removed does not fail
+  the run or keep the others.
 - The file is created with mode `0600` (owner read and write), on every
   write, since each write is a new file. The directory is created with
   `0700`; one that exists keeps the mode it has, so a mode the person chose
@@ -223,9 +223,10 @@ Fixture-driven through the public seams, as the base spec requires:
   exit 1, one line on stderr, no path in it, and the file's content is
   byte-identical to before. `--days 3` with `status`: exit 2 and the usage
   message. `HOME` empty: exit 1, `cannot write the status file`. Four runs started at once against the same
-  `HOME`: all exit 0, the file is one complete line, no `*.tmp` remains. A
-  foreign `status.json.1.abc.tmp` placed in the directory before a run is
-  still there, unchanged, after it. `status.json` replaced by a symlink to
+  `HOME`: all exit 0, the file is one complete line, no `*.tmp` remains. Of
+  two foreign `status.json.*.tmp` placed in the directory before a run, the
+  one 61 minutes old is gone after it and the one 55 minutes old is still
+  there, unchanged. `status.json` replaced by a symlink to
   another file in the temp directory: after a run the path is a regular file
   and the link's target is unchanged.
 - The README's `--help` test (existing) pins the new help line and the
