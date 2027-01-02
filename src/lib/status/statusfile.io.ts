@@ -1,8 +1,10 @@
 // The only module that writes the status file.
-import { chmod, mkdir, open, rename, unlink } from "node:fs/promises";
+import { chmod, lstat, mkdir, open, readdir, rename, unlink } from "node:fs/promises";
 import { join } from "node:path";
 
 const FAILED = "cannot write the status file";
+// No run lives this long, so an older temporary file was left by a killed one.
+const STALE_MS = 3_600_000;
 
 // Atomic: a temporary file in the same directory, then a rename over the
 // target, so a reader never sees a partial line and a symlink at the target is
@@ -17,9 +19,7 @@ export async function writeStatus(line: string, env: NodeJS.ProcessEnv): Promise
   process.umask(0o077);
   const dir = join(home, ".claude", "cogload");
   // Unique per run: concurrent runs each rename their own complete file. Opened
-  // with `wx` so a file or symlink already at the name is an error, and never
-  // reused or deleted if not ours: a crashed run's leftover and a slow run's
-  // file in flight look the same from outside.
+  // with `wx` so a file or symlink already at the name is an error.
   const tmp = join(dir, `status.json.${process.pid}.${Math.random().toString(36).slice(2, 10)}.tmp`);
   let created = false;
   try {
@@ -38,5 +38,14 @@ export async function writeStatus(line: string, env: NodeJS.ProcessEnv): Promise
   } catch {
     if (created) await unlink(tmp).catch(() => {});
     throw new Error(FAILED);
+  }
+  await removeStale(dir).catch(() => {});
+}
+
+async function removeStale(dir: string): Promise<void> {
+  for (const name of await readdir(dir)) {
+    if (!/^status\.json\..*\.tmp$/.test(name)) continue;
+    const path = join(dir, name);
+    if (Date.now() - (await lstat(path)).mtimeMs > STALE_MS) await unlink(path);
   }
 }

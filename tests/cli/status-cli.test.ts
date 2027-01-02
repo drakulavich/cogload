@@ -276,14 +276,20 @@ describe("cogload status", () => {
     expect(await tmps(h)).toEqual([]);
   });
 
-  test("a temp file it did not create is left alone", async () => {
+  test("another run's temp file is removed once it is an hour old, and left alone before that", async () => {
     const h = await home();
     await run(h);
-    const foreign = join(dirOf(h), "status.json.1.abc.tmp");
-    await writeFile(foreign, "not ours\n");
-    await utimes(foreign, new Date(0), new Date(0));
+    for (const [name, minutesOld] of [
+      ["status.json.1.killed.tmp", 61],
+      ["status.json.2.slow.tmp", 55],
+    ] as const) {
+      const at = new Date(Date.now() - minutesOld * 60_000);
+      await writeFile(join(dirOf(h), name), "not ours\n");
+      await utimes(join(dirOf(h), name), at, at);
+    }
     expect((await run(h)).code).toBe(0);
-    expect(await readFile(foreign, "utf8")).toBe("not ours\n");
+    expect(await tmps(h)).toEqual(["status.json.2.slow.tmp"]);
+    expect(await readFile(join(dirOf(h), "status.json.2.slow.tmp"), "utf8")).toBe("not ours\n");
   });
 
   test("a symlink at the target is replaced, its target untouched", async () => {
