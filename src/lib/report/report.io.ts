@@ -43,10 +43,9 @@ type Read = { events: Event[]; bytes: number; fresh: Fresh | null };
 // Reads up to the size at the open: a file only appended to since is cached as
 // it was then, one cut or rewritten during the read is used for this run and
 // never cached. null: the file is not the one `resume` was stored for, grown.
-// UTF-8 decodes to at most one UTF-16 unit per byte, so a file within the
-// engine's longest string always decodes; a longer one is skipped like an
-// unreadable one, before its bytes are read, since decoding it would throw and
-// fail the whole run.
+// UTF-8 decodes to at most one UTF-16 unit per byte, so each line of a file
+// within the engine's longest string decodes; a longer file is skipped like an
+// unreadable one, before its bytes are read.
 async function readAndParse(entry: ScanEntry, cutoffMs: number, resume: Resume | null): Promise<Read | null> {
   const fh = await open(entry.path, "r");
   try {
@@ -65,7 +64,7 @@ async function readAndParse(entry: ScanEntry, cutoffMs: number, resume: Resume |
     const bytes = buffer.subarray(0, n);
     if (resume && !(stable && tailHash(bytes.subarray(0, resume.size - start)).equals(resume.tail))) return null;
     const fromMs = resume?.fromMs ?? cutoffMs;
-    const parsed = parseFrom(resume?.state ?? null, bytes.toString("utf8", resume ? resume.offset - start : 0), fromMs);
+    const parsed = parseFrom(resume?.state ?? null, bytes.subarray(resume ? resume.offset - start : 0), fromMs);
     const known = resume?.events ?? [];
     const events = known.concat(parsed.events);
     return {

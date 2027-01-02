@@ -234,10 +234,10 @@ async function computeDrift(projects: string, to: string, days: number): Promise
       }
       s.records++;
       // One line alone: enough for prompt, report and interrupt, the kinds a text decides.
-      for (const e of parseTranscript(line)) if (e.kind !== "activity") s.events[e.kind] = (s.events[e.kind] ?? 0) + 1;
+      for (const e of parseTranscript(Buffer.from(line))) if (e.kind !== "activity") s.events[e.kind] = (s.events[e.kind] ?? 0) + 1;
     }
 
-    for (const e of parseTranscript(text)) {
+    for (const e of parseTranscript(Buffer.from(text))) {
       if (!inWindow(e.ts)) continue;
       events++;
       eventsByKind[e.kind]++;

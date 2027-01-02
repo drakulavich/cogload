@@ -205,7 +205,7 @@ What else decides the stored events, and what covers it:
 | a module `parse.ts` would import | `bun lint` fails on any import in `parse.ts` but `import type` |
 | the cutoff passed to `parseTranscript` | `from_ms` in the row |
 | `encode` and `decode` in `cache.io.ts` | the file is in the fingerprint |
-| how `report.io.ts` turns the bytes into text (UTF-8, the whole file) | `user_version`: raise it when the text changes |
+| how the bytes become text (UTF-8, line by line) | `parse.ts` does it |
 | the Bun version | nothing needed: `parse.ts` uses `JSON.parse`, `Date.parse` on ISO 8601 UTC times and string and regular expression operations that ECMAScript defines |
 
 | Run before | This run | Result |
@@ -393,6 +393,21 @@ export, `analyzeEvents(events, window) → Day[]`, which is `derive` over events
 that were parsed already. Both stay pure; the cache lives entirely in the shell.
 `analyzeEvents` exists for `report()`. Tests do not import it: their entry
 points stay `analyze()`, `report()` and the CLI, as `CLAUDE.md` says.
+
+## A run without a usable cache
+
+The first run, one after the parser changed and one with `--no-cache` read every
+transcript whole. About 40% of those bytes are record types the parser ignores, so
+it finds the lines to read in the bytes, and only they are decoded and parsed, one
+at a time. Those are the lines with a `"type"` key whose value is one of the
+parser's own list (`user`, `assistant`, `permission-mode`), with or without spaces
+around the colon. A nested `"type"` matches too: that line is parsed and then
+ignored by its own type, as before. Text that quotes a record does not match, since
+JSON escapes the quotes inside a string. A type name written with `\u` escapes, which
+no JSON writer does to a letter, is not found.
+
+7 days on one machine, 144 files and 1,006 MB, medians of 7 runs: 2,204 MB resident
+and 0.83 s before, 1,145 MB and 0.64 s after.
 
 ## Failure
 

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { reportDays } from "../helpers/days.ts";
-import { assistant, meta, prompt, sdk, sidechain, transcript } from "../helpers/transcript.ts";
+import { assistant, assistantText, meta, mode, prompt, sdk, sidechain, transcript } from "../helpers/transcript.ts";
 
 const S = "11111111-1111-4111-8111-111111111111";
 const W = { to: "2026-09-14", days: 1 };
@@ -51,6 +51,14 @@ describe("noise in transcripts", () => {
     expect(b.prompts).toBe(2);
   });
 
+  test("records written with spaces around their colons are read", async () => {
+    const spaced = (line: string) => JSON.stringify(JSON.parse(line), null, 1).replaceAll("\n", " ").replaceAll('":', '" :  ');
+    const records = [mode(S, "default"), prompt(at("00"), S), mode(S, "plan"), assistantText(at("01"), S, 120, "req_spaced")];
+    expect(spaced(records[1]!)).toContain('"type" :   "user"');
+    const b = (await reportDays([transcript(records.map(spaced))], W))[0]!.buckets[13]!;
+    expect([b.prompts, b.modeSwitches, b.outputTokens]).toEqual([1, 1, 120]);
+  });
+
   test("bookkeeping records are ignored", async () => {
     const b = (
       await reportDays(
@@ -65,6 +73,7 @@ describe("noise in transcripts", () => {
               timestamp: at("00"),
               attachment: { type: "hook_success" },
             }),
+            JSON.stringify({ type: "attachment", sessionId: S, timestamp: at("00"), attachment: { type: "user" } }),
             JSON.stringify({ type: "system", subtype: "informational", sessionId: S, timestamp: at("00"), content: "x" }),
           ]),
         ],
@@ -72,6 +81,12 @@ describe("noise in transcripts", () => {
       )
     )[0]!.buckets[13]!;
     expect(b.sessions).toBe(0);
+  });
+
+  test("a record with a second record type nested in it counts once", async () => {
+    const nested = JSON.stringify({ ...JSON.parse(prompt(at("00"), S)), toolUseResult: { type: "assistant" } });
+    const b = (await reportDays([transcript([nested])], W))[0]!.buckets[13]!;
+    expect(b.prompts).toBe(1);
   });
 
   test("an empty transcript yields an empty day", async () => {

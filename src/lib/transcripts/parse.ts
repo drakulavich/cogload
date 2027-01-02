@@ -18,6 +18,46 @@ const AGENT_MARKERS = [
 // Echoes of a command the human typed: the command itself is the prompt.
 const OUTPUT_MARKERS = ["<bash-stdout>", "<local-command-stdout>"];
 
+// The record types that are read; every other one is ignored.
+const TYPES = ["user", "assistant", "permission-mode"] as const;
+const isRead = (type: string | null): type is (typeof TYPES)[number] => (TYPES as readonly (string | null)[]).includes(type);
+
+const NEWLINE = 10;
+const COLON = 58;
+const SPACE = 32;
+// Whether the value at this offset is a "type", spaces around the colon or not.
+function isType(bytes: Buffer, at: number): boolean {
+  const skipBlanks = (i: number): number => {
+    while (bytes[i - 1]! <= SPACE) i--;
+    return i;
+  };
+  const colon = skipBlanks(at) - 1;
+  const key = skipBlanks(colon);
+  return bytes[colon] === COLON && bytes.toString("latin1", key - 6, key) === '"type"';
+}
+
+// Each line with a "type" of TYPES in it, decoded, with its offset. No other line
+// can be a record of these types, so its bytes are never decoded. Text that quotes
+// such a record does not match: JSON escapes the quotes inside a string.
+function* linesToRead(bytes: Buffer): Generator<[offset: number, line: string]> {
+  const names = TYPES.map((type) => ({ quoted: `"${type}"`, at: -1 }));
+  for (let from = 0; ;) {
+    for (const n of names) {
+      if (n.at >= from) continue;
+      let at = bytes.indexOf(n.quoted, from);
+      while (at !== -1 && !isType(bytes, at)) at = bytes.indexOf(n.quoted, at + 1);
+      n.at = at === -1 ? Infinity : at;
+    }
+    const at = Math.min(...names.map((n) => n.at));
+    if (at === Infinity) return;
+    const start = bytes.lastIndexOf(NEWLINE, at) + 1;
+    const newline = bytes.indexOf(NEWLINE, at);
+    const end = newline === -1 ? bytes.length : newline;
+    yield [start, bytes.toString("utf8", start, end)];
+    from = end;
+  }
+}
+
 type Rec = Record<string, unknown>;
 const isObj = (v: unknown): v is Rec => typeof v === "object" && v !== null;
 const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
@@ -61,9 +101,9 @@ export type ParserState = {
 // `state` and `ended`, a count of events, stand before the last line, which has no newline yet and may change.
 export type Parsed = { events: Event[]; ended: number; state: ParserState };
 
-export const parseTranscript = (text: string, cutoffMs = -Infinity): Event[] => parseFrom(null, text, cutoffMs).events;
+export const parseTranscript = (bytes: Buffer, cutoffMs = -Infinity): Event[] => parseFrom(null, bytes, cutoffMs).events;
 
-export function parseFrom(from: ParserState | null, text: string, cutoffMs: number): Parsed {
+export function parseFrom(from: ParserState | null, bytes: Buffer, cutoffMs: number): Parsed {
   const events: Event[] = [];
   let lastTs = from?.lastTs ?? null;
   let lastMode = from?.lastMode ?? null;
@@ -74,16 +114,18 @@ export function parseFrom(from: ParserState | null, text: string, cutoffMs: numb
   // Ids of the two tools whose result the human writes; every other
   // `tool_result` is the machine reporting back.
   const askedIds = new Set(from?.askedIds);
+  const soFar = (): Omit<Parsed, "events"> => ({
+    ended: events.length,
+    state: { lastTs, lastMode, pendingModeChanges, seenRequestIds: [...seenRequestIds], askedIds: [...askedIds] },
+  });
+  const lastLine = bytes.lastIndexOf(NEWLINE) + 1;
   let atLastLine: Omit<Parsed, "events"> | undefined;
 
   // Claude Code writes no byte order mark, but an editor can; left in, it would
   // make the first record invalid JSON.
-  const body = from === null && text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
-  const lines = body.split("\n");
-  for (const [i, line] of lines.entries()) {
-    if (i === lines.length - 1)
-      atLastLine = { ended: events.length, state: { lastTs, lastMode, pendingModeChanges, seenRequestIds: [...seenRequestIds], askedIds: [...askedIds] } };
-    if (line.trim() === "") continue;
+  for (const [offset, text] of linesToRead(bytes)) {
+    const line = from === null && offset === 0 && text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+    if (offset === lastLine) atLastLine = soFar();
     if (lastTs !== null && lastTs < cutoffMs && olderThan(line, cutoffMs)) continue;
     let rec: unknown;
     try {
@@ -94,7 +136,7 @@ export function parseFrom(from: ParserState | null, text: string, cutoffMs: numb
     if (!isObj(rec)) continue;
     const type = str(rec.type);
     const sessionId = str(rec.sessionId);
-    if (type === null || sessionId === null) continue;
+    if (!isRead(type) || sessionId === null) continue;
     if (rec.isSidechain === true) continue;
     if (str(rec.entrypoint)?.startsWith("sdk-")) continue; // a script ran `claude -p` or the Agent SDK
 
@@ -111,7 +153,6 @@ export function parseFrom(from: ParserState | null, text: string, cutoffMs: numb
       continue;
     }
 
-    if (type !== "user" && type !== "assistant") continue;
     const ts = Date.parse(str(rec.timestamp) ?? "");
     if (Number.isNaN(ts)) continue;
     lastTs = ts;
@@ -161,5 +202,5 @@ export function parseFrom(from: ParserState | null, text: string, cutoffMs: numb
     }
     if (rec.sessionKind === "bg") for (let i = first; i < events.length; i++) if (events[i]!.kind !== "mode_change") events[i]!.bg = true;
   }
-  return { events, ...atLastLine! };
+  return { events, ...(atLastLine ?? soFar()) };
 }

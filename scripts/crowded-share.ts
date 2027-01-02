@@ -21,7 +21,7 @@ let skipped = 0;
 const parsed = await Promise.all(
   files.map(async (f) => {
     try {
-      return parseTranscript(await Bun.file(f.path).text(), readFrom);
+      return parseTranscript(Buffer.from(await Bun.file(f.path).arrayBuffer()), readFrom);
     } catch {
       skipped++;
       return [];
