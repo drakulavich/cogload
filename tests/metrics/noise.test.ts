@@ -73,6 +73,7 @@ describe("noise in transcripts", () => {
               timestamp: at("00"),
               attachment: { type: "hook_success" },
             }),
+            JSON.stringify({ type: "attachment", sessionId: S, timestamp: at("00"), attachment: { type: "user" } }),
             JSON.stringify({ type: "system", subtype: "informational", sessionId: S, timestamp: at("00"), content: "x" }),
           ]),
         ],
@@ -80,6 +81,12 @@ describe("noise in transcripts", () => {
       )
     )[0]!.buckets[13]!;
     expect(b.sessions).toBe(0);
+  });
+
+  test("a record with a second record type nested in it counts once", async () => {
+    const nested = JSON.stringify({ ...JSON.parse(prompt(at("00"), S)), toolUseResult: { type: "assistant" } });
+    const b = (await reportDays([transcript([nested])], W))[0]!.buckets[13]!;
+    expect(b.prompts).toBe(1);
   });
 
   test("an empty transcript yields an empty day", async () => {
