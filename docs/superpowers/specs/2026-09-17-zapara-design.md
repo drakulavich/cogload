@@ -317,7 +317,7 @@ src/cli/
   commands.io.ts  grid and day tables, status, card
 src/lib/
   types.ts        Event, EventKind, Day, HourBucket, LiveBucket, Metrics, Totals, Window, Transcript
-  transcripts/    parse.ts       JSONL text → Event[]
+  transcripts/    parse.ts       JSONL bytes → Event[]
                   scan.io.ts     projects dir + cutoff → sorted ScanEntry[] { path, dev, ino, size, mtimeMs }
                   cache.io.ts    parsed events cached by a transcript's device and inode; the only
                                  module that uses bun:sqlite, and it reads parse.ts and ../types.ts
