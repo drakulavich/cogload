@@ -46,6 +46,8 @@ async function removeStale(dir: string): Promise<void> {
   for (const name of await readdir(dir)) {
     if (!/^status\.json\..*\.tmp$/.test(name)) continue;
     const path = join(dir, name);
-    if (Date.now() - (await lstat(path)).mtimeMs > STALE_MS) await unlink(path);
+    try {
+      if (Date.now() - (await lstat(path)).mtimeMs > STALE_MS) await unlink(path);
+    } catch {}
   }
 }

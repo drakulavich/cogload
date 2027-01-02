@@ -279,17 +279,23 @@ describe("cogload status", () => {
   test("another run's temp file is removed once it is an hour old, and left alone before that", async () => {
     const h = await home();
     await run(h);
+    // A directory cannot be unlinked; the files around it still go, in whatever order they are listed.
+    await mkdir(join(dirOf(h), "status.json.3.stuck.tmp"));
     for (const [name, minutesOld] of [
       ["status.json.1.killed.tmp", 61],
+      ["status.json.4.killed.tmp", 61],
+      ["status.json.5.killed.tmp", 61],
       ["status.json.2.slow.tmp", 55],
+      ["status.json.3.stuck.tmp", 61],
+      ["notes.txt", 61],
     ] as const) {
       const at = new Date(Date.now() - minutesOld * 60_000);
-      await writeFile(join(dirOf(h), name), "not ours\n");
+      if (!name.includes("stuck")) await writeFile(join(dirOf(h), name), "not ours\n");
       await utimes(join(dirOf(h), name), at, at);
     }
     expect((await run(h)).code).toBe(0);
-    expect(await tmps(h)).toEqual(["status.json.2.slow.tmp"]);
-    expect(await readFile(join(dirOf(h), "status.json.2.slow.tmp"), "utf8")).toBe("not ours\n");
+    expect((await tmps(h)).sort()).toEqual(["status.json.2.slow.tmp", "status.json.3.stuck.tmp"]);
+    for (const kept of ["status.json.2.slow.tmp", "notes.txt"]) expect(await readFile(join(dirOf(h), kept), "utf8")).toBe("not ours\n");
   });
 
   test("a symlink at the target is replaced, its target untouched", async () => {

@@ -116,7 +116,7 @@ for them and the file may sit in a directory other tools read.
   outside a crashed run and a slow one look the same, but no run lives for an
   hour. A younger one is left alone, since deleting a slow run's file would
   break the promise above. A leftover that cannot be removed does not fail
-  the run.
+  the run or keep the others.
 - The file is created with mode `0600` (owner read and write), on every
   write, since each write is a new file. The directory is created with
   `0700`; one that exists keeps the mode it has, so a mode the person chose
